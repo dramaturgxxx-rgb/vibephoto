@@ -3,19 +3,27 @@ import {
   Home, Compass, Images, User, Sparkles, Search, Plus, ChevronRight,
   Crown, ArrowLeft, Upload, ImagePlus, X, Check, Camera, Download,
   Share2, RefreshCw, Music2, Mic2, Headphones, Play, Pause, Music,
-  Heart, WandSparkles
+  Heart, WandSparkles, ChevronLeft
 } from 'lucide-react';
 import './style.css';
+import templateData from './data/templates.json';
 
-const categories = ['For You', 'Fashion', 'Holidays', 'Fun & WTF', 'Vintage'];
-const templates = [
-  { title: 'Luxury Lifestyle', titleRu: 'Роскошный образ жизни', category: 'Fashion', image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900', tag: 'POPULAR', description: 'Transform your selfie into a stunning luxury fashion portrait. Get a polished editorial look with elegant lighting and a premium atmosphere.', descriptionRu: 'Превратите селфи в эффектный портрет в стиле высокой моды: элегантный свет, журнальная съёмка и премиальная атмосфера.' },
-  { title: 'Parisian Dream', titleRu: 'Парижская мечта', category: 'Travel', image: 'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?w=900', tag: 'TRENDING', description: 'Give your photo a beautiful Parisian atmosphere. A stylish travel-inspired look made for unforgettable memories.', descriptionRu: 'Добавьте фотографии атмосферу Парижа. Стильный образ, вдохновлённый путешествиями и яркими воспоминаниями.' },
-  { title: 'Golden Hour', titleRu: 'Золотой час', category: 'Fashion', image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=900', tag: 'NEW', description: 'Create a warm, glowing portrait with beautiful golden-hour lighting and a fashionable editorial style.', descriptionRu: 'Создайте тёплый сияющий портрет в мягком свете золотого часа и стиле модной журнальной съёмки.' },
-  { title: 'Holiday Magic', titleRu: 'Праздничное волшебство', category: 'Holidays', image: 'https://images.unsplash.com/photo-1513151233558-d860c5398176?w=900', tag: 'NEW', description: 'Turn your selfie into a festive holiday portrait full of warmth, color and celebration.', descriptionRu: 'Превратите селфи в праздничный портрет, наполненный теплом, яркими красками и атмосферой торжества.' },
-  { title: 'Retro Memories', titleRu: 'Ретро-воспоминания', category: 'Vintage', image: 'https://images.unsplash.com/photo-1531058020387-3be344556be6?w=900', tag: 'POPULAR', description: 'Bring back the charm of another era with a nostalgic vintage-inspired photo.', descriptionRu: 'Верните очарование прошлых эпох с фотографией в ностальгическом винтажном стиле.' },
-  { title: 'Just For Fun', titleRu: 'Просто для настроения', category: 'Fun & WTF', image: 'https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=900', tag: 'TRENDING', description: 'Try something unexpected and turn an ordinary selfie into a fun, creative image.', descriptionRu: 'Попробуйте что-нибудь необычное и превратите обычное селфи в яркую креативную фотографию.' }
-];
+const catalogCategories = Array.isArray(templateData?.categories) ? templateData.categories : [];
+const catalogTemplates = Array.isArray(templateData?.templates) ? templateData.templates : [];
+const categories = ['For You', ...catalogCategories.map((item) => item.title)];
+const templates = catalogTemplates.map((item) => ({
+  id: item.id,
+  title: item.name.en,
+  titleRu: item.name.ru,
+  category: item.category,
+  image: item.preview,
+  tag: item.tag || '',
+  description: item.description.en,
+  descriptionRu: item.description.ru,
+  prompt: item.prompt,
+  priceCredits: item.priceCredits,
+  status: item.status
+}));
 
 const audioModes = [
   { id: 'lyrics', icon: Mic2, title: 'Song from My Lyrics', titleRu: 'Песня по моим стихам', desc: 'Turn your own words into a complete song.', descRu: 'Преврати собственные стихи в полноценную песню.', placeholder: 'Paste your lyrics here...', placeholderRu: 'Вставь сюда свои стихи...' },
@@ -23,12 +31,23 @@ const audioModes = [
   { id: 'instrumental', icon: Headphones, title: 'Instrumental Music', titleRu: 'Музыка без слов', desc: 'Create a soundtrack with no vocals.', descRu: 'Создай музыкальную композицию без вокала.', placeholder: 'Describe the music you imagine...', placeholderRu: 'Опиши музыку, которую хочешь услышать...' }
 ];
 const genres = ['Pop', 'Acoustic', 'Piano', 'R&B', 'Rock', 'Cinematic', 'Jazz', 'Folk'];
+const shuffledHomeTemplates = [...templates];
+for (let i = shuffledHomeTemplates.length - 1; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [shuffledHomeTemplates[i], shuffledHomeTemplates[j]] = [shuffledHomeTemplates[j], shuffledHomeTemplates[i]];
+}
+const homeFeaturedTemplates = shuffledHomeTemplates.slice(0, 9);
+
 
 function App() {
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
   useEffect(() => { try { localStorage.setItem('vibephoto-language', language); } catch {} }, [language]);
   const tx = (en, ru) => language === 'ru' ? ru : en;
-  const categoryLabel = (category) => ({ 'For You': tx('For You', 'Для вас'), Fashion: tx('Fashion', 'Мода'), Holidays: tx('Holidays', 'Праздники'), 'Fun & WTF': tx('Fun & WTF', 'Юмор и безумие'), Vintage: tx('Vintage', 'Винтаж'), Travel: tx('Travel', 'Путешествия') }[category] || category);
+  const categoryLabel = (category) => {
+    if (category === 'For You') return tx('For You', 'Для вас');
+    const found = catalogCategories.find((item) => item.title === category);
+    return found ? (language === 'ru' ? found.titleRu : found.title) : category;
+  };
   const templateTitle = (template) => language === 'ru' ? (template.titleRu || template.title) : template.title;
   const templateDescription = (template) => language === 'ru' ? (template.descriptionRu || template.description) : template.description;
   const [activeCategory, setActiveCategory] = useState('For You');
@@ -46,6 +65,8 @@ function App() {
   const [audioHistory, setAudioHistory] = useState([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const fileInputRef = useRef(null);
+  const homeCategoryRef = useRef(null);
+  const exploreCategoryRef = useRef(null);
 
   const openTemplate = (template) => { setSelectedTemplate(template); setUploadedPhoto(null); setActiveTab('Details'); };
   const handlePhotoUpload = (event) => {
@@ -68,8 +89,29 @@ function App() {
     else { try { await navigator.clipboard.writeText(shareData.url); alert(tx('Image link copied!', 'Ссылка на изображение скопирована!')); } catch { alert(tx('Sharing is not available in this browser.', 'В этом браузере функция отправки недоступна.')); } }
   };
   const filteredTemplates = templates.filter((template) => (activeCategory === 'For You' || template.category === activeCategory) && (templateTitle(template).toLowerCase().includes(search.toLowerCase()) || categoryLabel(template.category).toLowerCase().includes(search.toLowerCase())));
-  const renderTemplateCard = (template) => <article className="template-card" key={template.title} onClick={() => openTemplate(template)} style={{ cursor: 'pointer' }}><div className="template-image"><img src={template.image} alt={templateTitle(template)} /><span className="template-tag">{language === 'ru' ? ({ POPULAR: 'ПОПУЛЯРНОЕ', TRENDING: 'В ТРЕНДЕ', NEW: 'НОВОЕ' }[template.tag] || template.tag) : template.tag}</span><button className="template-plus" onClick={(event) => { event.stopPropagation(); openTemplate(template); }}><Plus size={18} /></button></div><div className="template-details"><p>{categoryLabel(template.category).toUpperCase()}</p><h3>{templateTitle(template)}</h3></div></article>;
+  const renderTemplateCard = (template) => <article className="template-card" key={template.title} onClick={() => openTemplate(template)} style={{ cursor: 'pointer' }}><div className="template-image"><img src={template.image} alt={templateTitle(template)} />{template.tag && <span className="template-tag">{language === 'ru' ? ({ POPULAR: 'ПОПУЛЯРНОЕ', TRENDING: 'В ТРЕНДЕ', NEW: 'НОВОЕ' }[template.tag] || template.tag) : template.tag}</span>}<button className="template-plus" onClick={(event) => { event.stopPropagation(); openTemplate(template); }}><Plus size={18} /></button></div><div className="template-details"><p>{categoryLabel(template.category).toUpperCase()}</p><h3>{templateTitle(template)}</h3></div></article>;
   const renderCreationCard = (creation) => <article className="template-card" key={creation.id} onClick={() => openCreation(creation)} style={{ cursor: 'pointer' }}><div className="template-image"><img src={creation.image} alt={templateTitle(creation.template)} /><span className="template-tag">{tx('DEMO PREVIEW', 'ДЕМО-ПРЕВЬЮ')}</span><button className="template-plus" onClick={(event) => { event.stopPropagation(); openCreation(creation); }} aria-label="Open creation"><ChevronRight size={18} /></button></div><div className="template-details"><p>{categoryLabel(creation.template.category).toUpperCase()}</p><h3>{templateTitle(creation.template)}</h3><span className="creation-date">{creation.date}</span></div></article>;
+  const scrollCategories = (ref, direction) => {
+    if (!ref.current) return;
+    ref.current.scrollBy({ left: direction * 260, behavior: 'smooth' });
+  };
+  const renderCategoryScroller = (ref, extraClass = '', onSelect) => (
+    <div className={`category-scroll-wrap ${extraClass}`}>
+      <button type="button" className="category-scroll-arrow" onClick={() => scrollCategories(ref, -1)} aria-label={tx('Scroll categories left', 'Прокрутить категории влево')}>
+        <ChevronLeft size={17} />
+      </button>
+      <div className="category-list" ref={ref}>
+        {categories.map((category) => (
+          <button key={category} className={`category-chip ${activeCategory === category ? 'active' : ''}`} onClick={() => onSelect(category)}>
+            {categoryLabel(category)}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="category-scroll-arrow category-scroll-arrow-right" onClick={() => scrollCategories(ref, 1)} aria-label={tx('Scroll categories right', 'Прокрутить категории вправо')}>
+        <ChevronRight size={17} />
+      </button>
+    </div>
+  );
   const currentAudioMode = audioModes.find((mode) => mode.id === audioMode) || audioModes[0];
   const finishDemoAudio = () => { setAudioHistory((items) => [{ id: Date.now(), mode: currentAudioMode.title, modeRu: currentAudioMode.titleRu, text: audioText, genre: audioGenre, mood: audioMood, date: new Date().toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US') }, ...items]); setAudioStage('result'); setIsPlaying(false); };
   const resetAudio = () => { setAudioText(''); setAudioStage('form'); setIsPlaying(false); };
@@ -84,16 +126,16 @@ function App() {
     {activeTab === 'Home' ? <main className="main-content">
       <section className="welcome-section"><div><p className="eyebrow">{tx('YOUR AI PHOTO STUDIO', 'ТВОЯ AI-ФОТОСТУДИЯ')}</p><h1>{tx('Create your', 'Создай свой')}<br /><span>{tx('next vibe.', 'новый образ.')}</span></h1><p className="welcome-text">{tx('Turn your photos into something unforgettable.', 'Превращай свои фотографии в нечто незабываемое.')}</p></div><div className="welcome-sparkle"><Sparkles size={34} /></div></section>
       <section className="trending-section"><div className="section-heading"><div><p className="eyebrow">{tx("DON'T MISS THE MOMENT", 'НЕ УПУСТИ МОМЕНТ')}</p><h2>{tx('Trending now', 'В тренде')} <span className="fire">✦</span></h2></div><button className="text-button" onClick={() => setActiveTab('Explore')}>{tx('See all', 'Смотреть все')} <ChevronRight size={16} /></button></div>
-        <div className="hero-card"><img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1200" alt="Fashion portrait" /><div className="hero-overlay" /><div className="hero-label"><Sparkles size={13} /> {tx("THIS WEEK'S TREND", 'ТРЕНД НЕДЕЛИ')}</div><div className="hero-info"><p>{tx('YOUR NEW LOOK', 'ТВОЙ НОВЫЙ ОБРАЗ')}</p><h2>{tx('Iconic Portraits', 'Иконические портреты')}</h2><span>{tx('Make every picture a statement.', 'Пусть каждый снимок говорит за тебя.')}</span><button className="create-button" onClick={() => openTemplate(templates[0])}>{tx('Try this style', 'Попробовать стиль')} <ChevronRight size={17} /></button></div></div>
+        <div className="hero-card"><img src={templates[0].image} alt="Fashion portrait" /><div className="hero-overlay" /><div className="hero-label"><Sparkles size={13} /> {tx("THIS WEEK'S TREND", 'ТРЕНД НЕДЕЛИ')}</div><div className="hero-info"><p>{tx('YOUR NEW LOOK', 'ТВОЙ НОВЫЙ ОБРАЗ')}</p><h2>{tx('Iconic Portraits', 'Иконические портреты')}</h2><span>{tx('Make every picture a statement.', 'Пусть каждый снимок говорит за тебя.')}</span><button className="create-button" onClick={() => openTemplate(templates[0])}>{tx('Try this style', 'Попробовать стиль')} <ChevronRight size={17} /></button></div></div>
       </section>
-      <section className="categories-section"><div className="section-heading"><h2>{tx('Explore styles', 'Смотреть стили')}</h2><Search size={19} className="search-icon" /></div><div className="category-list">{categories.map((category) => <button key={category} className={`category-chip ${activeCategory === category ? 'active' : ''}`} onClick={() => { setActiveCategory(category); setActiveTab('Explore'); }}>{categoryLabel(category)}</button>)}</div></section>
-      <section className="templates-section"><div className="section-heading"><div><p className="eyebrow">{tx('MADE FOR YOUR MOMENT', 'СОЗДАНО ДЛЯ ТВОЕГО МОМЕНТА')}</p><h2>{tx('Popular creations', 'Популярные образы')}</h2></div><button className="text-button" onClick={() => setActiveTab('Explore')}>{tx('Explore', 'Каталог')} <ChevronRight size={16} /></button></div><div className="template-grid">{templates.slice(0, 3).map(renderTemplateCard)}</div></section>
+      <section className="categories-section"><div className="section-heading"><h2>{tx('Explore styles', 'Смотреть стили')}</h2><Search size={19} className="search-icon" /></div>{renderCategoryScroller(homeCategoryRef, 'home-category-scroller', (category) => { setActiveCategory(category); setActiveTab('Explore'); })}</section>
+      <section className="templates-section"><div className="section-heading"><div><p className="eyebrow">{tx('MADE FOR YOUR MOMENT', 'СОЗДАНО ДЛЯ ТВОЕГО МОМЕНТА')}</p><h2>{tx('Popular creations', 'Популярные образы')}</h2></div><button className="text-button" onClick={() => setActiveTab('Explore')}>{tx('Explore', 'Каталог')} <ChevronRight size={16} /></button></div><div className="template-grid">{homeFeaturedTemplates.map(renderTemplateCard)}</div></section>
       <section className="audio-home-banner" onClick={() => { setAudioStage('form'); setActiveTab('Audio'); }}><div className="audio-home-icon"><Music2 size={24} /></div><div><p className="eyebrow">{tx('A NEW WAY TO CREATE', 'НОВЫЙ СПОСОБ ТВОРИТЬ')}</p><h3>{tx('Turn your words into music', 'Преврати свои слова в музыку')}</h3><p>{tx('Create a song that means something.', 'Создай песню, которая имеет значение.')}</p></div><ChevronRight size={20} /></section>
       <section className="premium-banner"><div className="premium-icon"><Crown size={21} /></div><div><h3>{tx('More vibes. More possibilities.', 'Больше образов. Больше возможностей.')}</h3><p>{tx('Discover styles made to stand out.', 'Открой стили, которые выделяются.')}</p></div><ChevronRight size={20} /></section>
     </main> : activeTab === 'Explore' ? <main className="main-content explore-content">
       <section className="explore-heading"><p className="eyebrow">{tx('FIND YOUR NEXT LOOK', 'НАЙДИ СВОЙ НОВЫЙ ОБРАЗ')}</p><h1>{tx('Explore', 'Каталог')} <span>{tx('styles.', 'стили.')}</span></h1><p className="welcome-text">{tx('Discover your next favorite photo.', 'Найди стиль для своей следующей любимой фотографии.')}</p></section>
       <div className="explore-search"><Search size={19} /><input type="text" placeholder={tx('Search styles...', 'Поиск стилей...')} value={search} onChange={(event) => setSearch(event.target.value)} /></div>
-      <div className="category-list explore-categories">{categories.map((category) => <button key={category} className={`category-chip ${activeCategory === category ? 'active' : ''}`} onClick={() => setActiveCategory(category)}>{categoryLabel(category)}</button>)}</div>
+      {renderCategoryScroller(exploreCategoryRef, 'explore-categories', (category) => setActiveCategory(category))}
       <div className="explore-results-heading"><h2>{activeCategory === 'For You' ? tx('All styles', 'Все стили') : categoryLabel(activeCategory)}</h2><span>{filteredTemplates.length} {tx('styles', 'стилей')}</span></div>
       <div className="template-grid explore-grid">{filteredTemplates.map(renderTemplateCard)}</div>
       {filteredTemplates.length === 0 && <div className="empty-search"><Search size={30} /><h3>{tx('No styles found', 'Стили не найдены')}</h3><p>{tx('Try another search or category.', 'Попробуй другой запрос или категорию.')}</p></div>}
