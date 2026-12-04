@@ -1,0 +1,300 @@
+import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, '..');
+function loadEnv() {
+  try {
+    const raw = readFileSync(path.join(rootDir, '.env'), 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (!match || process.env[match[1]]) continue;
+      process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2').trim();
+    }
+  } catch {}
+}
+loadEnv();
+
+const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const POLZA_KEY = process.env.POLZA_API_KEY;
+const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
+const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || '';
+const STUDIO_BUTTON = '🌐 VibePhoto Studio';
+const STUDIO_REPLY_KEYBOARD = { keyboard: [[{ text: STUDIO_BUTTON }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Describe an image or send a photo' };
+const TG = `https://api.telegram.org/bot${TOKEN}`;
+const POLZA = 'https://polza.ai/api/v1';
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const sessions = new Map();
+const CREATIONS_FILE = path.join(rootDir, 'data', 'telegram-creations.json');
+const WELCOME_IMAGE = path.join(rootDir, 'public', 'templates', 'previews', '009-studio-glam.jpg');
+let creations = {};
+
+let offset = 0;
+
+function errorDetails(error) {
+  const cause = error?.cause;
+  const code = cause?.code || error?.code || 'no-code';
+  const causeMessage = cause?.message || '';
+  return `${error?.message || String(error)}${code !== 'no-code' ? ` | code=${code}` : ''}${causeMessage && causeMessage !== error.message ? ` | cause=${causeMessage}` : ''}`;
+}
+
+async function fetchStage(stage, url, options = {}, retries = 0) {
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      lastError = error;
+      console.error(`[${stage}] network error (attempt ${attempt + 1}/${retries + 1}): ${errorDetails(error)}`);
+      if (attempt < retries) await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
+    }
+  }
+  throw new Error(`${stage}: ${errorDetails(lastError)}`);
+}
+
+if (!TOKEN) { console.error('[telegram] TELEGRAM_BOT_TOKEN is missing in .env'); process.exit(1); }
+if (!POLZA_KEY) { console.error('[telegram] POLZA_API_KEY is missing in .env'); process.exit(1); }
+try { creations = JSON.parse(await fs.readFile(CREATIONS_FILE, 'utf8')); } catch { creations = {}; }
+async function saveCreations() {
+  await fs.mkdir(path.dirname(CREATIONS_FILE), { recursive: true });
+  await fs.writeFile(CREATIONS_FILE, JSON.stringify(creations, null, 2), 'utf8');
+}
+async function tg(method, payload = {}, retries = 0) {
+  const response = await fetchStage(`telegram ${method}`, `${TG}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }, retries);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.description || `Telegram API ${response.status}`);
+  return data.result;
+}
+async function sendText(chatId, text, reply_markup) {
+  return tg('sendMessage', { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
+}
+async function sendStudioPlaceholder(chatId) {
+  if (STUDIO_URL) return tg('sendMessage', { chat_id: chatId, text: '✨ Explore curated photoshoots, beautiful ready-made styles and creative templates in VibePhoto Studio.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', url: STUDIO_URL }]] } });
+  return sendText(chatId, '✨ VibePhoto Studio is coming soon!\n\nYou can already create any image or edit your own photos right here in this chat.');
+}
+async function sendStudioKeyboard(chatId) {
+  return sendText(chatId, 'VibePhoto Studio is always available here:', STUDIO_REPLY_KEYBOARD);
+}
+async function sendWelcome(chatId) {
+  const caption = `Welcome to VibePhoto! ✨\n\nCreate any image just by describing it.\n\n🎨 *Create from text:* write what you want to see.\n📸 *Edit your photo:* send a photo, then describe what to change.\n\nYou can change the background, clothes, hairstyle, lighting, mood or style. Be as detailed as you like — your imagination is the only limit.\n\nReady? Just send a prompt or a photo!`;
+  const keyboard = { inline_keyboard: [
+    [{ text: '✨ Create an image', callback_data: 'create' }],
+    [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', callback_data: 'studio' }],
+    [{ text: '❔ How to use', callback_data: 'help' }]
+  ] };
+  try {
+    const bytes = await fs.readFile(WELCOME_IMAGE);
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    form.append('caption', caption);
+    form.append('parse_mode', 'Markdown');
+    form.append('reply_markup', JSON.stringify(keyboard));
+    form.append('photo', new Blob([bytes], { type: 'image/jpeg' }), 'vibephoto-welcome.jpg');
+    const response = await fetchStage('telegram sendPhoto', `${TG}/sendPhoto`, { method: 'POST', body: form });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok) throw new Error(data.description || 'Welcome image failed');
+    await sendStudioKeyboard(chatId);
+  } catch (error) {
+    console.warn('[telegram] welcome image unavailable:', error.message);
+    await sendText(chatId, caption, keyboard);
+    await sendStudioKeyboard(chatId);
+  }
+}
+function getSession(userId) {
+  const key = String(userId);
+  if (!sessions.has(key)) sessions.set(key, { mode: 'create', pendingImage: null, lastImage: null, busy: false });
+  return sessions.get(key);
+}
+function extractImageUrl(value, depth = 0, seen = new Set()) {
+  if (!value || typeof value !== 'object' || depth > 8 || seen.has(value)) return null;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) { if (typeof item === 'string' && /^https?:\/\//i.test(item)) return item; const found = extractImageUrl(item, depth + 1, seen); if (found) return found; }
+    return null;
+  }
+  for (const key of ['url','image_url','imageUrl','download_url','downloadUrl']) if (typeof value[key] === 'string' && /^https?:\/\//i.test(value[key])) return value[key];
+  for (const key of ['outputs','images','output','result','data','artifacts','files']) { const found = extractImageUrl(value[key], depth + 1, seen); if (found) return found; }
+  return null;
+}
+function statusOf(job) { return String(job?.status || job?.data?.status || '').toLowerCase(); }
+async function getTelegramImage(fileId) {
+  const file = await tg('getFile', { file_id: fileId });
+  if (file.file_size && file.file_size > MAX_IMAGE_BYTES) throw new Error('Please send an image smaller than 15 MB.');
+  const response = await fetchStage('telegram photo download', `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`, {}, 2);
+  if (!response.ok) throw new Error('Could not download that photo. Please try again.');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_IMAGE_BYTES) throw new Error('Please send an image smaller than 15 MB.');
+  return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+}
+async function generateImage(prompt, imageData = null) {
+  const fullPrompt = imageData
+    ? `Edit the provided photo according to the user's instructions. Treat the uploaded image as the source image. Preserve the subject's identity, recognizable facial features, and natural appearance unless the user explicitly asks to change them. Make only the requested changes and keep all other important details consistent.\n\nUser request: ${prompt}`
+    : `Create a high-quality image from scratch based on this description. Follow the user's creative direction closely.\n\nUser request: ${prompt}`;
+  const input = { prompt: fullPrompt, aspect_ratio: '3:4', image_resolution: '1K', max_images: 1 };
+  // Polza media expects each reference image as a direct image value (URL/data URI),
+  // not the { type: 'url', data: ... } wrapper used by other image APIs.
+  if (imageData) input.images = [imageData];
+  let response = await fetchStage('polza generation request', `${POLZA}/media`, {
+    method: 'POST', headers: { Authorization: `Bearer ${POLZA_KEY}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: MODEL, async: true, input })
+  });
+  let job = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(job.error?.message || job.message || `Image service error (${response.status}).`);
+  if (!job.id) {
+    const direct = extractImageUrl(job);
+    if (direct) return direct;
+    throw new Error('The image service did not return a job ID.');
+  }
+  const deadline = Date.now() + 8 * 60 * 1000;
+  while (Date.now() < deadline) {
+    if (['completed','succeeded','success'].includes(statusOf(job))) {
+      const url = extractImageUrl(job);
+      if (url) return url;
+      throw new Error('The image service finished but returned no image link.');
+    }
+    if (['failed','cancelled','canceled'].includes(statusOf(job))) throw new Error(job.error?.message || job.data?.error?.message || job.message || 'The image could not be generated.');
+    await new Promise(resolve => setTimeout(resolve, 4000));
+    response = await fetchStage('polza job status', `${POLZA}/media/${encodeURIComponent(job.id)}`, { headers: { Authorization: `Bearer ${POLZA_KEY}` } }, 2);
+    if (!response.ok) throw new Error(`Could not check generation status (${response.status}).`);
+    job = await response.json().catch(() => ({}));
+  }
+  throw new Error('Generation is taking too long. Please try again.');
+}
+async function downloadGeneratedImage(url) {
+  const response = await fetchStage('polza image download', url, {}, 3);
+  if (!response.ok) throw new Error(`Could not download the generated image (${response.status}).`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('The generated image is empty or larger than 15 MB.');
+  const header = response.headers.get('content-type') || '';
+  const mime = header.includes('png') ? 'image/png' : header.includes('webp') ? 'image/webp' : 'image/jpeg';
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  return { bytes, mime, ext };
+}
+async function sendPhotoBytes(chatId, bytes, mime, filename, caption, replyMarkup) {
+  const form = new FormData();
+  form.append('chat_id', String(chatId));
+  if (caption) form.append('caption', caption);
+  if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+  form.append('photo', new Blob([bytes], { type: mime }), filename);
+  const response = await fetchStage('telegram sendPhoto', `${TG}/sendPhoto`, { method: 'POST', body: form });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.description || `Telegram sendPhoto failed (${response.status}).`);
+  return data.result;
+}
+async function sendStoredCreation(chatId, item) {
+  if (item.file) {
+    const bytes = await fs.readFile(path.join(rootDir, item.file));
+    const ext = path.extname(item.file).toLowerCase();
+    const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    return sendPhotoBytes(chatId, bytes, mime, path.basename(item.file), `✨ ${item.prompt || 'VibePhoto'} · ${new Date(item.createdAt).toLocaleDateString('en-GB')}`);
+  }
+  // Backward compatibility with older history entries.
+  const { bytes, mime, ext } = await downloadGeneratedImage(item.url);
+  return sendPhotoBytes(chatId, bytes, mime, `vibephoto.${ext}`, `✨ ${item.prompt || 'VibePhoto'} · ${new Date(item.createdAt).toLocaleDateString('en-GB')}`);
+}
+async function runPrompt(chatId, session, prompt) {
+  if (session.busy) return sendText(chatId, 'I’m still creating your previous image. Please wait a moment.');
+  if (!prompt?.trim()) return sendText(chatId, 'Please describe the image you want, or tell me what to change in your photo.');
+  session.busy = true;
+  const sourceImage = session.pendingImage || (session.mode === 'edit' ? session.lastImage : null) || null;
+  session.pendingImage = null;
+  await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
+  try {
+    const imageUrl = await generateImage(prompt.trim(), sourceImage);
+    const downloaded = await downloadGeneratedImage(imageUrl);
+    session.lastImage = `data:${downloaded.mime};base64,${downloaded.bytes.toString('base64')}`;
+    session.mode = 'edit';
+    await sendPhotoBytes(chatId, downloaded.bytes, downloaded.mime, `vibephoto.${downloaded.ext}`, '✨ Your VibePhoto is ready! Choose what to do next:', { inline_keyboard: [[{ text: '✏️ Edit this image', callback_data: 'edit_current' }, { text: '✨ New creation', callback_data: 'new_creation' }]] });
+    const history = creations[String(chatId)] || [];
+    const creationDir = path.join(rootDir, 'data', 'telegram-creations', String(chatId));
+    await fs.mkdir(creationDir, { recursive: true });
+    const filename = `${Date.now()}.${downloaded.ext}`;
+    const relativeFile = path.join('data', 'telegram-creations', String(chatId), filename);
+    await fs.writeFile(path.join(rootDir, relativeFile), downloaded.bytes);
+    history.unshift({ file: relativeFile, prompt: prompt.trim().slice(0, 180), createdAt: new Date().toISOString() });
+    creations[String(chatId)] = history.slice(0, 20);
+    await saveCreations();
+    await sendText(chatId, 'Want to refine it? Just describe the next change. Or send a new prompt to start from scratch.');
+  } catch (error) {
+    console.error('[telegram] generation workflow failed:', errorDetails(error));
+    if (sourceImage && !session.pendingImage) { session.pendingImage = sourceImage; session.mode = 'edit'; }
+    await sendText(chatId, `I couldn’t finish that image: ${error.message}\n\nPlease try again with a new message.`);
+  } finally { session.busy = false; }
+}
+async function handlePhoto(message) {
+  const chatId = message.chat.id;
+  const session = getSession(String(message.from?.id || chatId));
+  if (session.busy) return sendText(chatId, 'I’m still working on your previous image. Please wait before sending another one.');
+  try {
+    const photo = message.photo?.at(-1);
+    if (!photo) return sendText(chatId, 'Please send the image as a photo, not as a file.');
+    const data = await getTelegramImage(photo.file_id);
+    const caption = message.caption?.trim();
+    session.pendingImage = data;
+    session.lastImage = null;
+    session.mode = 'edit';
+    if (caption) return runPrompt(chatId, session, caption);
+    await sendText(chatId, '📸 Got your photo! Now tell me what you’d like to change.\n\nFor example: “Put me in a Paris street café at golden hour, wearing an elegant beige coat. Keep my face natural and recognizable.”');
+  } catch (error) { await sendText(chatId, error.message); }
+}
+async function handleCallback(query) {
+  const chatId = query.message.chat.id;
+  const data = query.data || '';
+  await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
+  if (data === 'home') return sendWelcome(chatId);
+  if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ New creation started. Describe any image you want, or send a photo to edit. Your previous image will not be used.'); }
+  if (data === 'edit_current') { const session = getSession(String(query.from?.id || chatId)); if (!session.lastImage) return sendText(chatId, 'Send me a photo first, then describe what you want to change.'); session.mode = 'edit'; session.pendingImage = null; return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.'); }
+  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 Create from scratch: send a text description.\n📸 Edit a photo: send a photo, then send a message describing the changes. You can also add the description as the photo caption.\n🔁 Refine: after I send the result, tap “Edit this image” and describe another change.\n✨ New creation: tap “New creation” or send /new so I won’t use the previous image.\n🧹 /reset clears the current image.\n\nTip: mention the subject, setting, style, lighting and details you want.');
+  if (data === 'studio') return sendStudioPlaceholder(chatId);
+  if (data === 'works') {
+    const history = creations[String(chatId)] || [];
+    if (!history.length) return sendText(chatId, 'No creations yet. Send me a prompt or a photo to make your first one.');
+    await sendText(chatId, `Your latest creations (${history.length}):`);
+    for (const item of history.slice(0, 5)) {
+      try { await sendStoredCreation(chatId, item); }
+      catch (error) { console.warn('[telegram] could not resend saved creation:', error.message); await sendText(chatId, `✨ ${item.prompt || 'VibePhoto'} — this saved image could not be opened.`); }
+    }
+  }
+}
+async function handleUpdate(update) {
+  if (update.callback_query) return handleCallback(update.callback_query);
+  const message = update.message;
+  if (!message) return;
+  const chatId = message.chat.id;
+  const userId = String(message.from?.id || chatId);
+  const text = message.text || '';
+  if (text === STUDIO_BUTTON) return sendStudioPlaceholder(chatId);
+  if (text.startsWith('/start') || text.startsWith('/menu')) return sendWelcome(chatId);
+  if (text.startsWith('/new')) { const session = getSession(userId); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ New creation started. Describe an image or send a photo to edit.'); }
+  if (text.startsWith('/edit')) { const session = getSession(userId); if (!session.lastImage) return sendText(chatId, 'There is no current image to edit. Send a photo first.'); session.mode = 'edit'; return sendText(chatId, '✏️ Edit mode is on. Describe the changes you want.'); }
+  if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
+  if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
+  if (message.photo?.length) return handlePhoto(message);
+  if (text.trim()) {
+    const session = getSession(userId);
+    return runPrompt(chatId, session, text);
+  }
+  if (message.document) return sendText(chatId, 'Please send the image as a photo, or describe what you want to create.');
+}
+
+console.log(`[telegram] Starting VibePhoto chat bot with model ${MODEL}`);
+await tg('setMyCommands', { commands: [
+  { command: 'new', description: 'Start a completely new creation' },
+  { command: 'edit', description: 'Edit the latest image' },
+  { command: 'reset', description: 'Clear the current image' },
+  { command: 'help', description: 'How to use VibePhoto' }
+]}).catch(error => console.warn('[telegram] Could not register bot commands:', error.message));
+while (true) {
+  try {
+    const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message','callback_query'] }, 3);
+    for (const update of updates) {
+      offset = update.update_id + 1;
+      try { await handleUpdate(update); } catch (error) { console.error('[telegram] update error:', error.message); }
+    }
+  } catch (error) {
+    console.error('[telegram] getUpdates failed:', errorDetails(error));
+    await new Promise(resolve => setTimeout(resolve, 3000));
+  }
+}

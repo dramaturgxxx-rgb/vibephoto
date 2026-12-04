@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "node --use-env-proxy server/index.js",
+    "bot": "node --use-env-proxy bot/index.js"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
