@@ -412,6 +412,38 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY) });
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/health/provider') {
+    const apiKey = process.env.POLZA_API_KEY;
+    if (!apiKey) return json(res, 503, { ok: false, error: 'POLZA_API_KEY is not configured.' });
+
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch(`${POLZA_API}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: controller.signal
+      });
+      return json(res, 200, {
+        ok: response.ok,
+        provider: 'Polza AI',
+        providerStatus: response.status,
+        elapsedMs: Date.now() - startedAt
+      });
+    } catch (error) {
+      return json(res, 200, {
+        ok: false,
+        provider: 'Polza AI',
+        error: controller.signal.aborted ? 'Provider check timed out after 12 seconds.' : (error.cause?.code || error.name || 'NetworkError'),
+        elapsedMs: Date.now() - startedAt
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+
+
 
   if (req.method === 'GET' && url.pathname === '/api/creations') {
     const clientId = String(url.searchParams.get('clientId') || '');
