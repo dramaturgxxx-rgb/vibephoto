@@ -383,10 +383,16 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
 }
 
 const server = http.createServer(async (req, res) => {
-  const requestOrigin = String(req.headers.origin || '').replace(/\\/$/, '');
+  // Browser Origin headers never contain a trailing slash. Normalize only
+  // configured values, which may have been pasted with one.
+  const requestOrigin = String(req.headers.origin || '');
   const configuredOrigins = String(process.env.ALLOWED_ORIGIN || '')
     .split(',')
-    .map((origin) => origin.trim().replace(/\\/$/, ''))
+    .map((origin) => {
+      let value = origin.trim();
+      while (value.endsWith('/')) value = value.slice(0, -1);
+      return value;
+    })
     .filter(Boolean);
   const allowedOrigins = new Set([
     'https://vibephoto.dramaturgxxx.workers.dev',
@@ -395,6 +401,8 @@ const server = http.createServer(async (req, res) => {
   ]);
   if (requestOrigin && allowedOrigins.has(requestOrigin)) {
     res.__vibePhotoAllowedOrigin = requestOrigin;
+  } else if (requestOrigin) {
+    console.warn('[cors] rejected browser origin', { origin: requestOrigin });
   }
 
   if (req.method === 'OPTIONS') return json(res, 204, {});
