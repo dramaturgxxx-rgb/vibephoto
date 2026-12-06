@@ -1,0 +1,1514 @@
+{
+  "catalogVersion": "1.0",
+  "templateCount": 90,
+  "categories": [
+    {
+      "id": "fashion-beauty",
+      "title": "Fashion & Beauty",
+      "titleRu": "Мода и красота",
+      "templateCount": 10
+    },
+    {
+      "id": "luxury-lifestyle",
+      "title": "Luxury & Lifestyle",
+      "titleRu": "Роскошь и образ жизни",
+      "templateCount": 10
+    },
+    {
+      "id": "romantic-couples",
+      "title": "Romantic & Couples",
+      "titleRu": "Романтика и пары",
+      "templateCount": 10
+    },
+    {
+      "id": "holidays-events",
+      "title": "Holidays & Events",
+      "titleRu": "Праздники и события",
+      "templateCount": 12
+    },
+    {
+      "id": "fantasy-cinematic",
+      "title": "Fantasy & Cinematic",
+      "titleRu": "Фэнтези и кино",
+      "templateCount": 10
+    },
+    {
+      "id": "fun-wtf",
+      "title": "Funny & WTF",
+      "titleRu": "Юмор и безумие",
+      "templateCount": 9
+    },
+    {
+      "id": "vintage-retro",
+      "title": "Vintage & Retro",
+      "titleRu": "Винтаж и ретро",
+      "templateCount": 7
+    },
+    {
+      "id": "travel-adventure",
+      "title": "Travel & Adventure",
+      "titleRu": "Путешествия и приключения",
+      "templateCount": 6
+    },
+    {
+      "id": "career-professional",
+      "title": "Career & Professional",
+      "titleRu": "Карьера и профессии",
+      "templateCount": 5
+    },
+    {
+      "id": "art-creative",
+      "title": "Art & Creative",
+      "titleRu": "Искусство и творчество",
+      "templateCount": 6
+    },
+    {
+      "id": "animation-cartoon",
+      "title": "Animation & Cartoon",
+      "titleRu": "Анимация и мультфильмы",
+      "templateCount": 5
+    }
+  ],
+  "templates": [
+    {
+      "id": "tpl-001",
+      "name": {
+        "en": "Vogue Cover",
+        "ru": "Обложка Vogue"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/vogue-cover.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Vogue Cover look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Обложка Vogue». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-002",
+      "name": {
+        "en": "Beauty Icon",
+        "ru": "Икона красоты"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/beauty-icon.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Beauty Icon look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Икона красоты». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-003",
+      "name": {
+        "en": "Street Fashion",
+        "ru": "Уличная мода"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/street-fashion.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Street Fashion look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Уличная мода». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-004",
+      "name": {
+        "en": "Black & White",
+        "ru": "Чёрно-белый портрет"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/black-and-white.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Black & White look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Чёрно-белый портрет». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-005",
+      "name": {
+        "en": "Red Carpet",
+        "ru": "Красная дорожка"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/red-carpet.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Red Carpet look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Красная дорожка». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-006",
+      "name": {
+        "en": "Old Money",
+        "ru": "Тихая роскошь"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/old-money.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Old Money look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Тихая роскошь». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-007",
+      "name": {
+        "en": "Future Fashion",
+        "ru": "Мода будущего"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/future-fashion.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Future Fashion look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Мода будущего». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-008",
+      "name": {
+        "en": "Fashion Editorial",
+        "ru": "Модная фотосессия"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/fashion-editorial.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Fashion Editorial look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Модная фотосессия». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-009",
+      "name": {
+        "en": "Studio Glam",
+        "ru": "Студийный гламур"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/009-studio-glam.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Studio Glam look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Студийный гламур». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-010",
+      "name": {
+        "en": "Winter Chic",
+        "ru": "Зимний шик"
+      },
+      "category": "Fashion & Beauty",
+      "categoryRu": "Мода и красота",
+      "preview": "/templates/previews/010-winter-chic.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Winter Chic look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Зимний шик». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-011",
+      "name": {
+        "en": "Private Jet",
+        "ru": "Частный самолёт"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/private-jet.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Private Jet look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Частный самолёт». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-012",
+      "name": {
+        "en": "Yacht Life",
+        "ru": "Жизнь на яхте"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/yacht-life.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Yacht Life look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Жизнь на яхте». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-013",
+      "name": {
+        "en": "Luxury Hotel",
+        "ru": "Роскошный отель"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/013-luxury-hotel.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Luxury Hotel look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Роскошный отель». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-014",
+      "name": {
+        "en": "Millionaire Lifestyle",
+        "ru": "Стиль миллионера"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/014-millionaire-lifestyle.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Millionaire Lifestyle look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Стиль миллионера». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-015",
+      "name": {
+        "en": "Sports Car",
+        "ru": "Спортивный автомобиль"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/015-sports-car.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Sports Car look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Спортивный автомобиль». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-016",
+      "name": {
+        "en": "Penthouse View",
+        "ru": "Пентхаус с видом"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/016-penthouse-view.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Penthouse View look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Пентхаус с видом». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-017",
+      "name": {
+        "en": "Luxury Shopping",
+        "ru": "Роскошный шопинг"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/017-luxury-shopping.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Luxury Shopping look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Роскошный шопинг». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-018",
+      "name": {
+        "en": "Champagne Evening",
+        "ru": "Вечер в роскоши"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/018-champagne-evening.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Champagne Evening look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Вечер в роскоши». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-019",
+      "name": {
+        "en": "VIP Party",
+        "ru": "VIP-вечеринка"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/019-vip-party.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the VIP Party look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «VIP-вечеринка». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-020",
+      "name": {
+        "en": "Luxury Vacation",
+        "ru": "Элитный отдых"
+      },
+      "category": "Luxury & Lifestyle",
+      "categoryRu": "Роскошь и образ жизни",
+      "preview": "/templates/previews/020-luxury-vacation.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Luxury Vacation look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Элитный отдых». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-021",
+      "name": {
+        "en": "Paris Romance",
+        "ru": "Парижский роман"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/021-paris-romance.jpg",
+      "tag": "",
+      "description": {
+        "en": "A romantic stroll through Paris at golden hour.",
+        "ru": "Романтическая прогулка по Парижу в золотой час."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-022",
+      "name": {
+        "en": "Sunset Couple",
+        "ru": "Пара на закате"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/022-sunset-couple.jpg",
+      "tag": "",
+      "description": {
+        "en": "A tender seaside moment as the sun sets.",
+        "ru": "Нежный момент у моря на закате."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-023",
+      "name": {
+        "en": "Wedding Romance",
+        "ru": "Свадебная романтика"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/023-wedding-romance.jpg",
+      "tag": "",
+      "description": {
+        "en": "A joyful newlywed moment beneath a flower arch.",
+        "ru": "Счастливый момент молодожёнов под цветочной аркой."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-024",
+      "name": {
+        "en": "Travel Together",
+        "ru": "Путешествуем вместе"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/030-travel-together.jpg",
+      "tag": "",
+      "description": {
+        "en": "An adventurous couple's getaway in the mountains.",
+        "ru": "Совместное приключение пары в горах."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-025",
+      "name": {
+        "en": "Cozy Moments",
+        "ru": "Уютные моменты"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/031-cozy-moments.jpg",
+      "tag": "",
+      "description": {
+        "en": "A cozy evening together by the fireplace.",
+        "ru": "Уютный вечер вдвоём у камина."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-026",
+      "name": {
+        "en": "Romantic Dinner",
+        "ru": "Романтический ужин"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/029-romantic-dinner.jpg",
+      "tag": "",
+      "description": {
+        "en": "An intimate candlelit dinner for two.",
+        "ru": "Уютный ужин при свечах для двоих."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-027",
+      "name": {
+        "en": "City Love",
+        "ru": "Любовь в большом городе"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/032-city-love.jpg",
+      "tag": "",
+      "description": {
+        "en": "A playful couple's moment in a vibrant city at night.",
+        "ru": "Игривый момент пары в ярком ночном городе."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-028",
+      "name": {
+        "en": "Rainy Day Romance",
+        "ru": "Романтика дождливого дня"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/033-rainy-day-romance.jpg",
+      "tag": "",
+      "description": {
+        "en": "A couple sharing one umbrella on a glowing rainy street.",
+        "ru": "Пара под одним зонтом на сияющей после дождя улице."
+      },
+      "status": "preview-pending"
+    },
+    {
+      "id": "tpl-029",
+      "name": {
+        "en": "Birthday Star",
+        "ru": "Звезда дня рождения"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/029-birthday-star.jpg",
+      "tag": "",
+      "description": {
+        "en": "A glamorous birthday celebration with cake, balloons and sparkling lights.",
+        "ru": "Праздничная фотосессия с тортом, шарами и сияющими огнями."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-030",
+      "name": {
+        "en": "Christmas Magic",
+        "ru": "Рождественская магия"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/030-christmas-magic.jpg",
+      "tag": "",
+      "description": {
+        "en": "A cozy Christmas portrait beside a glowing tree and fireplace.",
+        "ru": "Уютный рождественский портрет у нарядной ёлки и камина."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-031",
+      "name": {
+        "en": "New Year Glam",
+        "ru": "Новогодний гламур"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/031-new-year-glam.jpg",
+      "tag": "",
+      "description": {
+        "en": "A glamorous New Year celebration with fireworks and golden sparkle.",
+        "ru": "Новогодний образ с фейерверками и золотым сиянием."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-032",
+      "name": {
+        "en": "Halloween Night",
+        "ru": "Ночь Хэллоуина"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/032-halloween-night.jpg",
+      "tag": "",
+      "description": {
+        "en": "A playful Halloween portrait with a witch hat and glowing pumpkin.",
+        "ru": "Яркий образ на Хэллоуин с ведьминской шляпой и светящейся тыквой."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-033",
+      "name": {
+        "en": "Valentine's Day",
+        "ru": "День влюблённых"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/033-valentine-s-day.jpg",
+      "tag": "",
+      "description": {
+        "en": "A festive Valentine portrait with roses, hearts and warm lights.",
+        "ru": "Праздничный образ ко Дню влюблённых с розами, сердцами и огнями."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-034",
+      "name": {
+        "en": "Summer Party",
+        "ru": "Летняя вечеринка"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/034-summer-party.jpg",
+      "tag": "",
+      "description": {
+        "en": "A lively summer pool party at golden hour with friends, tropical colors and festive lights.",
+        "ru": "Летняя вечеринка у бассейна на закате, друзья, тропические цвета и праздничные огни."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-035",
+      "name": {
+        "en": "Wedding Guest",
+        "ru": "Гость на свадьбе"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/035-wedding-guest.jpg",
+      "tag": "",
+      "description": {
+        "en": "An elegant wedding guest portrait at a candlelit reception with a floral arch.",
+        "ru": "Элегантный образ гостя на свадьбе среди цветов и мягкого света свечей."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-036",
+      "name": {
+        "en": "Graduation Day",
+        "ru": "Выпускной"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/036-graduation-day.jpg",
+      "tag": "",
+      "description": {
+        "en": "A proud graduation portrait with cap, diploma and a bouquet.",
+        "ru": "Портрет выпускника с мантией, дипломом и букетом."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-037",
+      "name": {
+        "en": "Festival Vibes",
+        "ru": "Фестиваль"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/037-festival-vibes.jpg",
+      "tag": "",
+      "description": {
+        "en": "A colorful outdoor music festival at sunset with a lively crowd and glowing stage.",
+        "ru": "Яркий музыкальный фестиваль на закате, оживлённая толпа и светящаяся сцена."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-038",
+      "name": {
+        "en": "Red Birthday",
+        "ru": "Яркий день рождения"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/038-red-birthday.jpg",
+      "tag": "",
+      "description": {
+        "en": "A chic red-and-gold birthday celebration with a candlelit cake, roses and balloons.",
+        "ru": "Стильный день рождения в красно-золотых тонах, торт со свечами, розы и шары."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-039",
+      "name": {
+        "en": "Desert Queen",
+        "ru": "Царица пустыни"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/039-desert-queen.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Fantasy Princess look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Принцесса фэнтези». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-040",
+      "name": {
+        "en": "Movie Hero",
+        "ru": "Герой фильма"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/040-movie-hero.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Dark Hero look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Тёмный герой». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-041",
+      "name": {
+        "en": "Dark Fantasy",
+        "ru": "Тёмное фэнтези"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/041-dark-fantasy.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Angelic Portrait look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Ангельский образ». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-042",
+      "name": {
+        "en": "Cyberpunk Rebel",
+        "ru": "Киберпанк-бунтарка"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/042-cyberpunk-rebel.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Cyberpunk City look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Киберпанк-город». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-043",
+      "name": {
+        "en": "Space Explorer",
+        "ru": "Исследователь космоса"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/043-space-explorer.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Space Explorer look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Покоритель космоса». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-044",
+      "name": {
+        "en": "Royal Kingdom",
+        "ru": "Королевство"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/044-royal-kingdom.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Medieval Royalty look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Средневековая знать». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-045",
+      "name": {
+        "en": "Enchanted Forest",
+        "ru": "Заколдованный лес"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/045-enchanted-forest.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Magical Forest look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Волшебный лес». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-046",
+      "name": {
+        "en": "Moonlit Samurai",
+        "ru": "Самурай в лунном свете"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/046-moonlit-samurai.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Superhero Moment look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Момент супергероя». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-047",
+      "name": {
+        "en": "Wolf Guardian",
+        "ru": "Хранитель волка"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/047-wolf-guardian.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Vampire Elegance look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Вампирская элегантность». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-048",
+      "name": {
+        "en": "Forest Guardian",
+        "ru": "Хранитель леса"
+      },
+      "category": "Fantasy & Cinematic",
+      "categoryRu": "Фэнтези и кино",
+      "preview": "/templates/previews/048-forest-guardian.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Movie Poster look. Create a polished, distinctive portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Кинопостер». Создай выразительный образ, сохранив узнаваемые черты человека."
+      },
+      "status": "ready"
+    },
+    {
+      "id": "tpl-049",
+      "name": {
+        "en": "T-Rex Gamer",
+        "ru": "Геймер в костюме тираннозавра"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/049-trex-gamer.jpg",
+      "tag": "",
+      "description": {
+        "en": "A hilarious gaming-room portrait in an oversized T-Rex costume, complete with a controller and playful expression.",
+        "ru": "Забавный игровой портрет в огромном костюме тираннозавра, с геймпадом и озорным выражением лица."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-050",
+      "name": {
+        "en": "Ice Cream Trouble",
+        "ru": "Проблемы с мороженым"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/050-ice-cream-trouble.jpg",
+      "tag": "",
+      "description": {
+        "en": "A playful street-market portrait capturing an over-the-top moment with a melting scoop of ice cream.",
+        "ru": "Шуточный портрет на ярком уличном рынке с неожиданным моментом и шариком мороженого."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-051",
+      "name": {
+        "en": "Alpaca Selfie",
+        "ru": "Селфи с альпакой"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/051-alpaca-selfie.jpg",
+      "tag": "",
+      "description": {
+        "en": "A funny travel selfie with a sunglasses-wearing alpaca in a colorful mountain setting.",
+        "ru": "Забавное туристическое селфи с альпакой в солнечных очках на фоне гор."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-052",
+      "name": {
+        "en": "Royal Bath",
+        "ru": "Королевская ванна"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/052-royal-bath.jpg",
+      "tag": "",
+      "description": {
+        "en": "A ridiculous luxury-bath scene with a golden crown, bubbles, and a royal rubber duck.",
+        "ru": "Абсурдная сцена роскошной ванны с золотой короной, пеной и королевской уточкой."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-053",
+      "name": {
+        "en": "Selfie with Trump",
+        "ru": "Селфи с Трампом"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/053-selfie-with-trump.jpg",
+      "tag": "",
+      "description": {
+        "en": "A playful staged selfie with Donald Trump outside the White House.",
+        "ru": "Шуточное постановочное селфи с Дональдом Трампом у Белого дома."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-054",
+      "name": {
+        "en": "Office Chaos",
+        "ru": "Офисный хаос"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/054-office-chaos.jpg",
+      "tag": "",
+      "description": {
+        "en": "An unexpected office selfie with a raccoon dressed as a tiny coworker at the computer.",
+        "ru": "Неожиданное офисное селфи с енотом в образе маленького коллеги за компьютером."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-055",
+      "name": {
+        "en": "Cat Hat",
+        "ru": "Кошачья шапка"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/055-cat-hat.jpg",
+      "tag": "",
+      "description": {
+        "en": "A cozy portrait with a sleepy Scottish Fold cat sprawled across the person's head like a fluffy hat.",
+        "ru": "Уютный портрет со спящей шотландской вислоухой кошкой, устроившейся на голове как пушистая шапка."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-056",
+      "name": {
+        "en": "Cake Disaster",
+        "ru": "Катастрофа с тортом"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/056-cake-disaster.jpg",
+      "tag": "",
+      "description": {
+        "en": "A birthday-party mishap with a frosting-covered person, a guilty-looking golden retriever, and a ruined cake.",
+        "ru": "Курьёз на дне рождения: крем, испачканное лицо, золотистый ретривер и пострадавший торт."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-057",
+      "name": {
+        "en": "Pigeon Boss",
+        "ru": "Босс голубей"
+      },
+      "category": "Funny & WTF",
+      "categoryRu": "Юмор и безумие",
+      "preview": "/templates/previews/057-pigeon-boss.jpg",
+      "tag": "",
+      "description": {
+        "en": "A comic street portrait with a sharply dressed man surrounded by pigeons wearing tiny accessories.",
+        "ru": "Комичный уличный портрет мужчины в костюме в окружении голубей с забавными аксессуарами."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-059",
+      "name": {
+        "en": "1920s Gatsby",
+        "ru": "Гэтсби 1920-х"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/gatsby-1920s.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 1920s Gatsby look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Гэтсби 1920-х». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-060",
+      "name": {
+        "en": "1950s Classic",
+        "ru": "Классика 1950-х"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/classic-1950s.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 1950s Classic look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Классика 1950-х». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-061",
+      "name": {
+        "en": "1970s Disco",
+        "ru": "Диско 1970-х"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/disco-1970s.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 1970s Disco look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Диско 1970-х». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-062",
+      "name": {
+        "en": "1980s Neon",
+        "ru": "Неон 1980-х"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/neon-1980s.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 1980s Neon look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Неон 1980-х». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-063",
+      "name": {
+        "en": "1990s Street",
+        "ru": "Уличный стиль 1990-х"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/street-1990s.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 1990s Street look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Уличный стиль 1990-х». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-064",
+      "name": {
+        "en": "Retro Hollywood",
+        "ru": "Ретро-Голливуд"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/retro-hollywood.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Retro Hollywood look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Ретро-Голливуд». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-065",
+      "name": {
+        "en": "Vintage Biker",
+        "ru": "Винтажный байкер"
+      },
+      "category": "Vintage & Retro",
+      "categoryRu": "Винтаж и ретро",
+      "preview": "/templates/previews/vintage-biker.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Vintage Biker look. Create a distinctive retro portrait while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Винтажный байкер». Создай выразительный ретро-образ, сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-068",
+      "name": {
+        "en": "New York Life",
+        "ru": "Жизнь в Нью-Йорке"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/068-new-york-life.jpg",
+      "tag": "",
+      "description": {
+        "en": "A polished rooftop portrait against a glowing New York skyline.",
+        "ru": "Стильный портрет на крыше с сияющей панорамой Нью-Йорка."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-070",
+      "name": {
+        "en": "Safari Explorer",
+        "ru": "Сафари-экспедиция"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/070-safari-adventure.jpg",
+      "tag": "",
+      "description": {
+        "en": "A cinematic safari portrait with golden savanna landscapes and wildlife nearby.",
+        "ru": "Кинематографичный портрет на сафари среди золотистой саванны и дикой природы."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-072",
+      "name": {
+        "en": "Executive Portrait",
+        "ru": "Портрет руководителя"
+      },
+      "category": "Career & Professional",
+      "categoryRu": "Карьера и профессии",
+      "preview": "/templates/previews/072-executive-portrait.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo into a executive portrait portrait while keeping your recognizable appearance.",
+        "ru": "Преобрази свою фотографию в образе «Портрет руководителя», сохранив узнаваемую внешность."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-073",
+      "name": {
+        "en": "Doctor",
+        "ru": "Врач"
+      },
+      "category": "Career & Professional",
+      "categoryRu": "Карьера и профессии",
+      "preview": "/templates/previews/073-doctor.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo into a doctor portrait while keeping your recognizable appearance.",
+        "ru": "Преобрази свою фотографию в образе «Врач», сохранив узнаваемую внешность."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-074",
+      "name": {
+        "en": "Pilot",
+        "ru": "Пилот"
+      },
+      "category": "Career & Professional",
+      "categoryRu": "Карьера и профессии",
+      "preview": "/templates/previews/074-pilot.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo into a pilot portrait while keeping your recognizable appearance.",
+        "ru": "Преобрази свою фотографию в образе «Пилот», сохранив узнаваемую внешность."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-075",
+      "name": {
+        "en": "Chef",
+        "ru": "Шеф-повар"
+      },
+      "category": "Career & Professional",
+      "categoryRu": "Карьера и профессии",
+      "preview": "/templates/previews/075-chef.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo into a chef portrait while keeping your recognizable appearance.",
+        "ru": "Преобрази свою фотографию в образе «Шеф-повар», сохранив узнаваемую внешность."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-076",
+      "name": {
+        "en": "Firefighter",
+        "ru": "Пожарный"
+      },
+      "category": "Career & Professional",
+      "categoryRu": "Карьера и профессии",
+      "preview": "/templates/previews/076-firefighter.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo into a firefighter portrait while keeping your recognizable appearance.",
+        "ru": "Преобрази свою фотографию в образе «Пожарный», сохранив узнаваемую внешность."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-091",
+      "name": {
+        "en": "Anniversary Night",
+        "ru": "Годовщина вечером"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/034-anniversary-night.jpg",
+      "tag": "NEW",
+      "description": {
+        "en": "A glamorous anniversary walk beneath festive city lights.",
+        "ru": "Праздничная прогулка в честь годовщины под огнями города."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-092",
+      "name": {
+        "en": "Forever Together",
+        "ru": "Вместе навсегда"
+      },
+      "category": "Romantic & Couples",
+      "categoryRu": "Романтика и пары",
+      "preview": "/templates/previews/035-forever-together.jpg",
+      "tag": "NEW",
+      "description": {
+        "en": "A peaceful sunset picnic overlooking a scenic valley.",
+        "ru": "Романтический пикник на закате с видом на долину."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-093",
+      "name": {
+        "en": "Christmas Glam",
+        "ru": "Рождественский гламур"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/093-christmas-glam.jpg",
+      "tag": "NEW",
+      "description": {
+        "en": "A glamorous festive street portrait surrounded by Christmas lights and snow.",
+        "ru": "Эффектный праздничный образ на улице среди рождественских огней и снега."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-094",
+      "name": {
+        "en": "Travel Memories",
+        "ru": "Путешествие на память"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/094-travel-memories.jpg",
+      "tag": "NEW",
+      "description": {
+        "en": "A relaxed Paris café portrait with the Eiffel Tower at golden hour.",
+        "ru": "Непринуждённый портрет в парижском кафе на фоне Эйфелевой башни на закате."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-095",
+      "name": {
+        "en": "Paris Café",
+        "ru": "Парижское кафе"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/095-paris-cafe.jpg",
+      "tag": "NEW",
+      "description": {
+        "en": "A stylish masculine portrait at a Paris café terrace.",
+        "ru": "Стильный мужской портрет на террасе парижского кафе."
+      },
+      "status": "published"
+    },
+    {
+      "id": "tpl-096",
+      "name": {
+        "en": "Japan Discovery",
+        "ru": "Открывая Японию"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/096-japan-discovery.jpg",
+      "tag": "",
+      "description": {
+        "en": "A travel portrait among cherry blossoms, a traditional pagoda, and Mount Fuji.",
+        "ru": "Путешественнический портрет среди цветущей сакуры, пагоды и горы Фудзи."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-077",
+      "name": {
+        "en": "Artist Studio",
+        "ru": "Художественная мастерская"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/077-artist-studio.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Artist Studio look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Художественная мастерская», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-078",
+      "name": {
+        "en": "Fashion Illustrator",
+        "ru": "Модный иллюстратор"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/078-fashion-illustrator.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Fashion Illustrator look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Модный иллюстратор», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-079",
+      "name": {
+        "en": "Pottery Artist",
+        "ru": "Керамист"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/079-pottery-artist.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Pottery Artist look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Керамист», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-080",
+      "name": {
+        "en": "Music Producer — Female",
+        "ru": "Музыкальный продюсер — девушка"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/080-music-producer-female.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Music Producer — Female look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Музыкальный продюсер — девушка», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-081",
+      "name": {
+        "en": "Music Producer — Male",
+        "ru": "Музыкальный продюсер — мужчина"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/081-music-producer-male.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Music Producer — Male look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Музыкальный продюсер — мужчина», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-082",
+      "name": {
+        "en": "Street Artist",
+        "ru": "Уличный художник"
+      },
+      "category": "Art & Creative",
+      "categoryRu": "Искусство и творчество",
+      "preview": "/templates/previews/082-street-artist.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Street Artist look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Уличный художник», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-083",
+      "name": {
+        "en": "3D Animated Hero",
+        "ru": "3D-мультгерой"
+      },
+      "category": "Animation & Cartoon",
+      "categoryRu": "Анимация и мультфильмы",
+      "preview": "/templates/previews/083-3d-animated-hero.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the 3D Animated Hero look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «3D-мультгерой», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-084",
+      "name": {
+        "en": "Anime World",
+        "ru": "Мир аниме"
+      },
+      "category": "Animation & Cartoon",
+      "categoryRu": "Анимация и мультфильмы",
+      "preview": "/templates/previews/084-anime-world.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Anime World look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Мир аниме», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-085",
+      "name": {
+        "en": "Love Is…",
+        "ru": "Love Is…"
+      },
+      "category": "Animation & Cartoon",
+      "categoryRu": "Анимация и мультфильмы",
+      "preview": "/templates/previews/085-love-is.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Love Is… look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Love Is…», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-086",
+      "name": {
+        "en": "Comic Book Hero",
+        "ru": "Герой комиксов"
+      },
+      "category": "Animation & Cartoon",
+      "categoryRu": "Анимация и мультфильмы",
+      "preview": "/templates/previews/086-comic-book-hero.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Comic Book Hero look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Герой комиксов», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-087",
+      "name": {
+        "en": "Fantasy Cartoon",
+        "ru": "Мультяшное фэнтези"
+      },
+      "category": "Animation & Cartoon",
+      "categoryRu": "Анимация и мультфильмы",
+      "preview": "/templates/previews/087-fantasy-cartoon.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Fantasy Cartoon look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Мультяшное фэнтези», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-097",
+      "name": {
+        "en": "Mountain Hiker",
+        "ru": "Горная путешественница"
+      },
+      "category": "Travel & Adventure",
+      "categoryRu": "Путешествия и приключения",
+      "preview": "/templates/previews/097-mountain-hiker.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Mountain Hiker look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Горная путешественница», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    },
+    {
+      "id": "tpl-098",
+      "name": {
+        "en": "Tropical Beach Vacation",
+        "ru": "Тропический пляжный отдых"
+      },
+      "category": "Holidays & Events",
+      "categoryRu": "Праздники и события",
+      "preview": "/templates/previews/098-tropical-beach-vacation.jpg",
+      "tag": "",
+      "description": {
+        "en": "Transform your photo with the Tropical Beach Vacation look while keeping the person recognizable.",
+        "ru": "Преобрази фотографию в стиле «Тропический пляжный отдых», сохранив узнаваемые черты человека."
+      },
+      "status": "preview-ready"
+    }
+  ]
+}
