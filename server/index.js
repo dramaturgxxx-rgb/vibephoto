@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,12 +51,13 @@ async function saveJobs() {
 }
 async function resumePolzaJob(record) {
   const apiKey = process.env.POLZA_API_KEY;
-  if (!apiKey || !record?.id || record.status !== 'processing') return;
-  console.info('[jobs] resuming existing Polza task after server restart', { taskId: record.id });
+  const polzaTaskId = record?.providerTaskId || record?.id;
+  if (!apiKey || !polzaTaskId || record.status !== 'processing') return;
+  console.info('[jobs] polling Polza task', { jobId: record.id, taskId: polzaTaskId });
   let failures = 0;
   while (Date.now() - Number(record.createdAt) < CREATION_TTL_MS && record.status === 'processing') {
     try {
-      const response = await polzaRequest(`${POLZA_API}/media/${encodeURIComponent(record.id)}`, { headers: { Authorization: `Bearer ${apiKey}` } }, 30000);
+      const response = await polzaRequest(`${POLZA_API}/media/${encodeURIComponent(polzaTaskId)}`, { headers: { Authorization: `Bearer ${apiKey}` } }, 30000);
       if (!response.ok) throw new Error(`Polza status ${response.status}`);
       const data = await response.json().catch(() => ({}));
       failures = 0;
@@ -69,7 +71,7 @@ async function resumePolzaJob(record) {
       }
     } catch (error) {
       failures += 1;
-      console.warn('[jobs] resume polling failed; retrying same task', { taskId: record.id, attempt: failures, message: error.message });
+      console.warn('[jobs] resume polling failed; retrying same task', { jobId: record.id, taskId: polzaTaskId, attempt: failures, message: error.message });
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(20000, 4000 + failures * 2000)));
   }
@@ -273,15 +275,90 @@ async function loadTemplatePreview(templatePreview) {
   return null;
 }
 
+async function runPolzaGeneration(record, { template, templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, isCouple, model }) {
+  try {
+    let referenceImages = [{ type: 'url', data: imageDataUrl }];
+    if (isCouple) referenceImages.push({ type: 'url', data: imageDataUrl2 });
+
+    try {
+      const previewBytes = await loadTemplatePreview(template.preview);
+      if (previewBytes) {
+        const previewMime = path.extname(String(template.preview || '')).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
+        referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
+      } else {
+        console.warn('[catalog] template preview unavailable; continuing with uploaded identity photo only', { templateId });
+      }
+    } catch (error) {
+      console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
+    }
+
+    console.info('[generation] submitting Polza task in background', {
+      jobId: record.id, templateId, isCouple, aspectRatio, referenceImageCount: referenceImages.length, model
+    });
+
+    const createResponse = await polzaRequest(`${POLZA_API}/media`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.POLZA_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model,
+        async: true,
+        input: {
+          prompt: makePrompt(template, language, isCouple, aspectRatio),
+          aspect_ratio: aspectRatio,
+          image_resolution: '1K',
+          images: referenceImages,
+          max_images: 1
+        }
+      })
+    }, 180000);
+
+    const createData = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok) {
+      const message = createData.error?.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
+      throw new Error(message);
+    }
+
+    if (!createData.id) {
+      const directImageUrl = createData.data?.url || extractImageUrl(createData);
+      if (directImageUrl) {
+        record.status = 'completed';
+        record.imageUrl = directImageUrl;
+        record.completedAt = Date.now();
+        await saveJobs();
+        console.info('[generation] completed from direct Polza response', { jobId: record.id });
+        return;
+      }
+      throw new Error('Polza AI не вернула идентификатор задачи. Проверь модель и параметры API.');
+    }
+
+    record.providerTaskId = String(createData.id);
+    await saveJobs();
+    console.info('[generation] Polza task created; background polling started', {
+      jobId: record.id, taskId: record.providerTaskId
+    });
+    void resumePolzaJob(record);
+  } catch (error) {
+    record.status = 'failed';
+    record.error = error.message || 'Не удалось отправить задачу в Polza AI.';
+    await saveJobs();
+    console.error('[generation] background submission failed', {
+      jobId: record.id, message: record.error
+    });
+  }
+}
+
 async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, clientId }) {
   const apiKey = process.env.POLZA_API_KEY;
   if (!apiKey) throw Object.assign(new Error('Сначала добавь POLZA_API_KEY в файл .env.'), { status: 503 });
   if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(imageDataUrl || '')) {
     throw Object.assign(new Error('Не удалось прочитать фотографию. Выбери JPG, PNG или WEBP.'), { status: 400 });
   }
+
   const validAspectRatios = ['3:4', '1:1', '4:3'];
   const selectedAspectRatio = validAspectRatios.includes(aspectRatio) ? aspectRatio : '3:4';
-
   const catalog = await loadTemplateCatalog();
   const template = catalog.templates.find((item) => item.id === templateId);
   if (!template) throw Object.assign(new Error('Выбранный шаблон не найден.'), { status: 404 });
@@ -290,68 +367,27 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
   if (isCouple && !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(imageDataUrl2 || '')) {
     throw Object.assign(new Error('Для парного шаблона нужны две фотографии.'), { status: 400 });
   }
-  const model = process.env.POLZA_IMAGE_MODEL || DEFAULT_MODEL;
-  let referenceImages = [{ type: 'url', data: imageDataUrl }];
-  if (isCouple) referenceImages.push({ type: 'url', data: imageDataUrl2 });
-  try {
-    const previewBytes = await loadTemplatePreview(template.preview);
-    if (previewBytes) {
-      const previewMime = path.extname(String(template.preview || '')).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
-      referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
-    } else {
-      console.warn('[catalog] template preview unavailable; continuing with uploaded identity photo only', { templateId });
-    }
-  } catch (error) {
-    console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
-  }
-
-  console.info('[generation] request accepted', { templateId, isCouple, aspectRatio: selectedAspectRatio, referenceImageCount: referenceImages.length, model });
-
-  // Submit the job to Polza, but do not keep the browser's POST connection open
-  // while Polza renders the image. BotHost's HTTP gateway can time out long requests.
-  const createResponse = await polzaRequest(`${POLZA_API}/media`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model,
-      async: true,
-      input: {
-        prompt: makePrompt(template, language, isCouple, selectedAspectRatio),
-        aspect_ratio: selectedAspectRatio,
-        image_resolution: '1K',
-        images: referenceImages,
-        max_images: 1
-      }
-    })
-  }, 90000);
-
-  const createData = await createResponse.json().catch(() => ({}));
-  if (!createResponse.ok) {
-    const message = createData.error?.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
-    throw Object.assign(new Error(message), { status: 502 });
-  }
-
-  if (!createData.id) {
-    if (createData.data?.url) return { imageUrl: createData.data.url };
-    throw Object.assign(new Error('Polza AI не вернула идентификатор задачи. Проверь модель и параметры API.'), { status: 502 });
-  }
 
   const record = {
-    id: String(createData.id),
+    id: randomUUID(),
     clientId,
     status: 'processing',
     createdAt: Date.now(),
+    providerTaskId: null,
     template: { id: template.id, title: template.name?.en || template.title || 'VibePhoto' }
   };
   jobs.set(record.id, record);
   await saveJobs();
 
-  // Poll Polza in the background. The browser will query /api/creations until
-  // this record becomes completed or failed.
-  void resumePolzaJob(record);
+  const model = process.env.POLZA_IMAGE_MODEL || DEFAULT_MODEL;
+  void runPolzaGeneration(record, {
+    template, templateId, imageDataUrl, imageDataUrl2,
+    aspectRatio: selectedAspectRatio, language, isCouple, model
+  });
+
+  // Return the browser's job ID immediately. Provider submission and rendering
+  // continue independently, so BotHost's gateway never waits for Polza.
+  console.info('[generation] job accepted', { jobId: record.id, templateId });
   return { jobId: record.id, status: 'processing' };
 }
 
@@ -443,7 +479,17 @@ const server = http.createServer(async (req, res) => {
 await loadJobs();
 // Resume unfinished Polza tasks after the server starts, using their existing task IDs.
 for (const record of jobs.values()) {
-  if (record.status === 'processing') void resumePolzaJob(record);
+  if (record.status !== 'processing') continue;
+  if (record.providerTaskId) {
+    void resumePolzaJob(record);
+  } else if (record.providerTaskId === null) {
+    record.status = 'failed';
+    record.error = 'Сервер перезапустился до отправки задания в Polza. Запусти генерацию ещё раз.';
+    void saveJobs();
+  } else {
+    // Backward compatibility: old records used the Polza task ID as record.id.
+    void resumePolzaJob(record);
+  }
 }
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`VibePhoto API server is running on http://localhost:${PORT}`);
