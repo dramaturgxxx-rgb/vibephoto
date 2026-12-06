@@ -211,12 +211,42 @@ function App() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || tx('Generation failed. Please try again.', 'Не удалось создать фото. Попробуй ещё раз.'));
-      if (!payload.imageUrl) throw new Error(tx('The service did not return an image.', 'Сервис не вернул изображение.'));
+
+      // The API now acknowledges a Polza job immediately, instead of holding
+      // this POST open for the entire image-rendering time.
+      let imageUrl = payload.imageUrl || '';
+      if (!imageUrl && payload.jobId) {
+        const deadline = Date.now() + 15 * 60 * 1000;
+        while (Date.now() < deadline && !imageUrl) {
+          await new Promise((resolve) => window.setTimeout(resolve, 4000));
+          const statusResponse = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+          if (!statusResponse.ok) {
+            throw new Error(tx('Could not check the generation status. Please retry in a moment.', 'Не удалось проверить статус генерации. Попробуй ещё раз чуть позже.'));
+          }
+          const statusPayload = await statusResponse.json().catch(() => ({}));
+          const job = Array.isArray(statusPayload.creations) ? statusPayload.creations.find((item) => item.id === payload.jobId) : null;
+
+          if (job?.status === 'completed' && job.imageUrl) {
+            imageUrl = job.imageUrl;
+            break;
+          }
+          if (job?.status === 'failed' || job?.status === 'expired') {
+            throw new Error(job.error || tx('Generation failed. Please try again.', 'Не удалось создать фото. Попробуй ещё раз.'));
+          }
+        }
+      }
+
+      if (!imageUrl) {
+        throw new Error(payload.jobId
+          ? tx('Generation is taking longer than expected. Check My Creations shortly.', 'Генерация занимает больше времени, чем ожидалось. Проверь «Мои работы» чуть позже.')
+          : tx('The service did not return an image or job ID.', 'Сервис не вернул изображение или номер задачи.'));
+      }
+
       try { localStorage.removeItem(PENDING_GENERATION_KEY); } catch {}
-      setGenerationResult(payload.imageUrl);
+      setGenerationResult(imageUrl);
       const createdAt = Date.now();
       const newCreation = {
-        id: createdAt, createdAt, template: selectedTemplate, image: payload.imageUrl,
+        id: createdAt, createdAt, template: selectedTemplate, image: imageUrl,
         date: new Date(createdAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       };
       setCreations((previous) => mergeUniqueCreations([newCreation], previous));
