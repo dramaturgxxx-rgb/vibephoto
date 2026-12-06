@@ -90,13 +90,17 @@ const COUPLE_TEMPLATE_IDS = new Set([
 ]);
 
 const json = (res, status, data) => {
-  res.writeHead(status, {
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN || 'http://localhost:5173',
     'Access-Control-Allow-Headers': 'Content-Type',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-  });
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Vary': 'Origin'
+  };
+  if (res.__vibePhotoAllowedOrigin) {
+    headers['Access-Control-Allow-Origin'] = res.__vibePhotoAllowedOrigin;
+  }
+  res.writeHead(status, headers);
   res.end(JSON.stringify(data));
 };
 
@@ -379,6 +383,20 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
 }
 
 const server = http.createServer(async (req, res) => {
+  const requestOrigin = String(req.headers.origin || '').replace(/\\/$/, '');
+  const configuredOrigins = String(process.env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\\/$/, ''))
+    .filter(Boolean);
+  const allowedOrigins = new Set([
+    'https://vibephoto.dramaturgxxx.workers.dev',
+    'http://localhost:5173',
+    ...configuredOrigins
+  ]);
+  if (requestOrigin && allowedOrigins.has(requestOrigin)) {
+    res.__vibePhotoAllowedOrigin = requestOrigin;
+  }
+
   if (req.method === 'OPTIONS') return json(res, 204, {});
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
