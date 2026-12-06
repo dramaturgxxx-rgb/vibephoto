@@ -250,7 +250,7 @@ async function loadTemplateCatalog() {
 }
 
 async function loadTemplatePreview(templatePreview) {
-  const relative = String(templatePreview || '').replace(/^\\/+/, '');
+  const relative = String(templatePreview || '').replace(/^\/+/, '');
   if (!relative.startsWith('templates/') || relative.split(/[\\/]/).includes('..')) return null;
 
   const publicRoots = [
@@ -268,7 +268,7 @@ async function loadTemplatePreview(templatePreview) {
 
   // Some API deployments include only the server folder. Load the same preview
   // from the already deployed Cloudflare frontend in that case.
-  const publicOrigin = String(process.env.VIBEPHOTO_STUDIO_URL || process.env.ALLOWED_ORIGIN || '').replace(/\\/$/, '');
+  const publicOrigin = String(process.env.VIBEPHOTO_STUDIO_URL || process.env.ALLOWED_ORIGIN || '').replace(/\/$/, '');
   if (publicOrigin) {
     try {
       const response = await fetch(`${publicOrigin}/${relative}`);
