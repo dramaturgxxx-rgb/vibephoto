@@ -305,8 +305,10 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
     console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
   }
 
-  console.info('[generation] request', { templateId, isCouple, aspectRatio: selectedAspectRatio, referenceImageCount: referenceImages.length, model });
+  console.info('[generation] request accepted', { templateId, isCouple, aspectRatio: selectedAspectRatio, referenceImageCount: referenceImages.length, model });
 
+  // Submit the job to Polza, but do not keep the browser's POST connection open
+  // while Polza renders the image. BotHost's HTTP gateway can time out long requests.
   const createResponse = await polzaRequest(`${POLZA_API}/media`, {
     method: 'POST',
     headers: {
@@ -324,62 +326,33 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
         max_images: 1
       }
     })
-  });
+  }, 90000);
 
   const createData = await createResponse.json().catch(() => ({}));
   if (!createResponse.ok) {
     const message = createData.error?.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
-    throw Object.assign(new Error(message), { status: createResponse.status === 401 ? 502 : 502 });
+    throw Object.assign(new Error(message), { status: 502 });
   }
+
   if (!createData.id) {
-    if (createData.data?.url) return createData.data.url;
+    if (createData.data?.url) return { imageUrl: createData.data.url };
     throw Object.assign(new Error('Polza AI не вернула идентификатор задачи. Проверь модель и параметры API.'), { status: 502 });
   }
 
-  const record = { id: createData.id, clientId, status: 'processing', createdAt: Date.now(), template: { id: template.id, title: template.name?.en || template.title || 'VibePhoto' } };
+  const record = {
+    id: String(createData.id),
+    clientId,
+    status: 'processing',
+    createdAt: Date.now(),
+    template: { id: template.id, title: template.name?.en || template.title || 'VibePhoto' }
+  };
   jobs.set(record.id, record);
   await saveJobs();
 
-  const deadline = Date.now() + 7 * 24 * 60 * 60 * 1000;
-  let job = createData;
-  let consecutivePollErrors = 0;
-  while (Date.now() < deadline) {
-    const status = getJobStatus(job);
-    if (['completed', 'succeeded', 'success'].includes(status)) {
-      const resultUrl = extractImageUrl(job);
-      if (resultUrl) { record.status = 'completed'; record.imageUrl = resultUrl; record.completedAt = Date.now(); await saveJobs(); return resultUrl; }
-
-      // Keep the diagnostic useful without printing private image data or API keys.
-      const topKeys = Object.keys(job || {});
-      const dataKeys = job?.data && typeof job.data === 'object' ? Object.keys(job.data) : [];
-      console.error('[generation] Polza task completed without a recognized image URL. Response keys:', {
-        topLevel: topKeys,
-        data: dataKeys
-      });
-      throw Object.assign(new Error('Polza AI завершила задачу, но сервер не смог найти ссылку на изображение. В журнале сервера сохранена структура ответа без содержимого фотографий.'), { status: 502 });
-    }
-    if (['failed', 'cancelled', 'canceled'].includes(status)) {
-      const message = job.error?.message || job.data?.error?.message || job.message || job.data?.message || 'Polza AI не смогла создать изображение.';
-      record.status = 'failed'; record.error = message; await saveJobs();
-      throw Object.assign(new Error(message), { status: 502 });
-    }
-    await new Promise((resolve) => setTimeout(resolve, 4000));
-    let pollResponse;
-    try {
-      pollResponse = await polzaRequest(`${POLZA_API}/media/${encodeURIComponent(createData.id)}`, {
-      headers: { Authorization: `Bearer ${apiKey}` }
-    }, 30000);
-      if (!pollResponse.ok) throw new Error(`Polza status ${pollResponse.status}`);
-      job = await pollResponse.json().catch(() => ({}));
-      consecutivePollErrors = 0;
-    } catch (pollError) {
-      consecutivePollErrors += 1;
-      console.warn('[generation] temporary polling error; will retry existing Polza task', { taskId: createData.id, attempt: consecutivePollErrors, message: pollError.message });
-      await new Promise((resolve) => setTimeout(resolve, Math.min(15000, 3000 * consecutivePollErrors)));
-    }
-  }
-  record.status = 'expired'; record.error = 'Истекло время ожидания результата Polza.'; await saveJobs();
-  throw Object.assign(new Error('Polza пока не вернула результат. Задача сохранена; обнови «Мои работы» чуть позже.'), { status: 504 });
+  // Poll Polza in the background. The browser will query /api/creations until
+  // this record becomes completed or failed.
+  void resumePolzaJob(record);
+  return { jobId: record.id, status: 'processing' };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -456,8 +429,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       if (!/^[a-f0-9-]{36}$/i.test(String(body.clientId || ''))) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
-      const imageUrl = await generatePhoto(body);
-      return json(res, 200, { imageUrl });
+      const result = await generatePhoto(body);
+      return json(res, result.jobId ? 202 : 200, result);
     } catch (error) {
       console.error('[generation]', error.message);
       return json(res, error.status || 500, { error: error.message || 'Внутренняя ошибка сервера.' });
