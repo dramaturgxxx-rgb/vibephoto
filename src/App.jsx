@@ -43,6 +43,8 @@ const COUPLE_TEMPLATE_IDS = new Set([
 const CREATIONS_STORAGE_KEY = 'vibephoto-creations';
 const CLIENT_ID_KEY = 'vibephoto-client-id';
 const PENDING_GENERATION_KEY = 'vibephoto-pending-generation';
+// Use the public BotHost API in production; keep relative /api requests for local Vite proxy.
+const API_BASE_URL = import.meta.env.PROD ? 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech' : '';
 function getClientId() { try { let id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = crypto.randomUUID(); localStorage.setItem(CLIENT_ID_KEY, id); } return id; } catch { return crypto.randomUUID(); } }
 const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -110,7 +112,7 @@ function App() {
     let active = true;
     const syncServerCreations = async () => {
       try {
-        const response = await fetch(`/api/creations?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+        const response = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
         if (!response.ok) return;
         const payload = await response.json();
         if (!active || !Array.isArray(payload.creations)) return;
@@ -202,7 +204,7 @@ function App() {
       localStorage.setItem(PENDING_GENERATION_KEY, JSON.stringify({ clientId, templateId: selectedTemplate.id, startedAt: Date.now() }));
     } catch {}
     try {
-      const response = await fetch('/api/generate', {
+      const response = await fetch(`${API_BASE_URL}/api/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId, templateId: selectedTemplate.id, imageDataUrl: uploadedPhoto.preview, imageDataUrl2: isCoupleTemplate ? uploadedPhoto2?.preview : undefined, aspectRatio: orientation, language })
