@@ -229,6 +229,58 @@ function extractImageUrl(value, depth = 0, seen = new Set()) {
   return null;
 }
 
+async function loadTemplateCatalog() {
+  const candidates = [
+    path.join(rootDir, 'src', 'data', 'templates.json'),
+    path.join(__dirname, 'data', 'templates.json'),
+    path.join(rootDir, 'data', 'templates.json')
+  ];
+  let lastError;
+  for (const candidate of [...new Set(candidates)]) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(candidate, 'utf8'));
+      if (Array.isArray(parsed?.templates)) return parsed;
+      lastError = new Error('Catalog JSON does not contain a templates array.');
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  console.error('[catalog] unable to load templates.json from the API service bundle', lastError?.message || 'Unknown error');
+  throw Object.assign(new Error('Сервер не смог загрузить каталог шаблонов. Обнови API-сервис и повтори запрос.'), { status: 500 });
+}
+
+async function loadTemplatePreview(templatePreview) {
+  const relative = String(templatePreview || '').replace(/^\\/+/, '');
+  if (!relative.startsWith('templates/') || relative.split(/[\\/]/).includes('..')) return null;
+
+  const publicRoots = [
+    path.resolve(rootDir, 'public'),
+    path.resolve(__dirname, '..', 'public')
+  ];
+  for (const publicRoot of [...new Set(publicRoots)]) {
+    const candidate = path.resolve(publicRoot, relative);
+    const templatesRoot = path.resolve(publicRoot, 'templates') + path.sep;
+    if (!candidate.startsWith(templatesRoot)) continue;
+    try {
+      return await fs.readFile(candidate);
+    } catch {}
+  }
+
+  // Some API deployments include only the server folder. Load the same preview
+  // from the already deployed Cloudflare frontend in that case.
+  const publicOrigin = String(process.env.VIBEPHOTO_STUDIO_URL || process.env.ALLOWED_ORIGIN || '').replace(/\\/$/, '');
+  if (publicOrigin) {
+    try {
+      const response = await fetch(`${publicOrigin}/${relative}`);
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      console.warn('[catalog] public preview asset unavailable', { status: response.status, assetPath: relative });
+    } catch (error) {
+      console.warn('[catalog] unable to fetch public preview asset', error.message);
+    }
+  }
+  return null;
+}
+
 async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, clientId }) {
   const apiKey = process.env.POLZA_API_KEY;
   if (!apiKey) throw Object.assign(new Error('Сначала добавь POLZA_API_KEY в файл .env.'), { status: 503 });
@@ -238,7 +290,7 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
   const validAspectRatios = ['3:4', '1:1', '4:3'];
   const selectedAspectRatio = validAspectRatios.includes(aspectRatio) ? aspectRatio : '3:4';
 
-  const catalog = JSON.parse(await fs.readFile(path.join(rootDir, 'src/data/templates.json'), 'utf8'));
+  const catalog = await loadTemplateCatalog();
   const template = catalog.templates.find((item) => item.id === templateId);
   if (!template) throw Object.assign(new Error('Выбранный шаблон не найден.'), { status: 404 });
 
@@ -247,20 +299,18 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
     throw Object.assign(new Error('Для парного шаблона нужны две фотографии.'), { status: 400 });
   }
   const model = process.env.POLZA_IMAGE_MODEL || DEFAULT_MODEL;
-  const previewRelativePath = String(template.preview || '').replace(/^\/+/, '');
-  const previewPath = path.resolve(rootDir, 'public', previewRelativePath.replace(/^templates\//, 'templates/'));
-  const publicTemplatesDir = path.resolve(rootDir, 'public/templates');
-  if (!previewPath.startsWith(publicTemplatesDir + path.sep)) {
-    throw Object.assign(new Error('У шаблона некорректный путь к превью.'), { status: 500 });
-  }
   let referenceImages = [{ type: 'url', data: imageDataUrl }];
   if (isCouple) referenceImages.push({ type: 'url', data: imageDataUrl2 });
   try {
-    const previewBytes = await fs.readFile(previewPath);
-    const previewMime = path.extname(previewPath).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
-    referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
-  } catch {
-    // The user's uploaded photo remains a valid identity reference if a preview asset is missing.
+    const previewBytes = await loadTemplatePreview(template.preview);
+    if (previewBytes) {
+      const previewMime = path.extname(String(template.preview || '')).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
+      referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
+    } else {
+      console.warn('[catalog] template preview unavailable; continuing with uploaded identity photo only', { templateId });
+    }
+  } catch (error) {
+    console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
   }
 
   console.info('[generation] request', { templateId, isCouple, aspectRatio: selectedAspectRatio, referenceImageCount: referenceImages.length, model });
