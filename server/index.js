@@ -400,7 +400,7 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
       console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
     }
 
-    const identityData = String(imageDataUrl || '').match(/^data:(image\\/[^;]+);base64,(.+)$/i);
+    const identityData = String(imageDataUrl || '').match(/^data:(image\/[^;]+);base64,(.+)$/i);
     const identityBytes = identityData ? Buffer.from(identityData[2], 'base64').length : 0;
     console.info('[generation] reference images prepared', {
       jobId: record.id,
