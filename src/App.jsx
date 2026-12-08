@@ -396,22 +396,31 @@ function App() {
     const imageUrl = generationResult || selectedTemplate?.image;
     if (!imageUrl) return;
     try {
-      const response = await fetch(imageUrl);
-      if (!response.ok) throw new Error('Image download failed');
+      const params = new URLSearchParams({ clientId, url: imageUrl });
+      const response = await fetch(`${API_BASE_URL}/api/download-image?${params.toString()}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        cache: 'no-store'
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || 'Image download failed');
+      }
       const blob = await response.blob();
+      if (!blob.size || !blob.type.startsWith('image/')) throw new Error('The server did not return an image file.');
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
+      const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
       link.href = objectUrl;
-      link.download = `vibephoto-${Date.now()}.png`;
+      link.download = `vibephoto-${Date.now()}.${extension}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(objectUrl);
-    } catch {
-      window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      console.error('[download] could not download generated image:', error);
       alert(tx(
-        'The image opened in a new tab. Use your browser menu to save it to your device.',
-        'Изображение открылось в новой вкладке. Сохрани его на устройство через меню браузера.'
+        error.message || 'Could not download the image. Please try again.',
+        error.message || 'Не удалось скачать изображение. Попробуй ещё раз.'
       ));
     }
   };
