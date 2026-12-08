@@ -23,6 +23,13 @@ const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image
 const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
 const STUDIO_MENU_BUTTON = { type: 'web_app', text: 'VibePhoto Studio', web_app: { url: STUDIO_URL } };
+const BOT_ACTIONS_KEYBOARD = {
+  inline_keyboard: [
+    [{ text: '✨ New creation', callback_data: 'new_creation' }, { text: '✏️ Edit latest', callback_data: 'edit_current' }],
+    [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 VibePhoto Studio', web_app: { url: STUDIO_URL } }],
+    [{ text: '🧹 Reset photo', callback_data: 'reset_current' }]
+  ]
+};
 const TG = `https://api.telegram.org/bot${TOKEN}`;
 const VIBEPHOTO_API_URL = String(process.env.VIBEPHOTO_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const POLZA = 'https://polza.ai/api/v1';
@@ -83,6 +90,7 @@ async function sendWelcome(chatId) {
   const keyboard = { inline_keyboard: [
     [{ text: '✨ Create an image', callback_data: 'create' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
+    [{ text: '✏️ Edit latest', callback_data: 'edit_current' }, { text: '🧹 Reset photo', callback_data: 'reset_current' }],
     [{ text: '❔ How to use', callback_data: 'help' }]
   ] };
   try {
@@ -312,7 +320,11 @@ async function handleCallback(query) {
   if (data === 'home') return sendWelcome(chatId);
   if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ New creation started. Describe any image you want, or send a photo to edit. Your previous image will not be used.'); }
   if (data === 'edit_current') { const session = getSession(String(query.from?.id || chatId)); if (!session.lastImage) return sendText(chatId, 'Send me a photo first, then describe what you want to change.'); session.mode = 'edit'; session.pendingImage = null; return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.'); }
-  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 Create from scratch: send a text description.\n📸 Edit a photo: send a photo, then send a message describing the changes. You can also add the description as the photo caption.\n🔁 Refine: after I send the result, tap “Edit this image” and describe another change.\n✨ New creation: tap “New creation” or send /new so I won’t use the previous image.\n🧹 /reset clears the current image.\n\nTip: mention the subject, setting, style, lighting and details you want.');
+  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 Create from scratch: send a text description or tap “New creation”.\n📸 Edit a photo: send a photo, then send a message describing the changes. You can also add the description as the photo caption.\n🔁 Refine: after I send the result, tap “Edit this image” and describe another change.\n🧹 Reset clears the current photo and starts from scratch.\n\nTip: mention the subject, setting, style, lighting and details you want.', BOT_ACTIONS_KEYBOARD);
+  if (data === 'reset_current') {
+    sessions.set(String(query.from?.id || chatId), { mode: 'create', pendingImage: null, lastImage: null, busy: false });
+    return sendText(chatId, '🧹 Current photo cleared. Send a new prompt or upload another photo.', BOT_ACTIONS_KEYBOARD);
+  }
   if (data === 'studio') return sendStudioPlaceholder(chatId);
   if (data === 'works') {
     const history = creations[String(chatId)] || [];
