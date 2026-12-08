@@ -81,6 +81,7 @@ function App() {
   const [authToken, setAuthToken] = useState(() => { try { return localStorage.getItem(TELEGRAM_SESSION_KEY) || ''; } catch { return ''; } });
   const [telegramProfile, setTelegramProfile] = useState(null);
   const [authStatus, setAuthStatus] = useState('loading');
+  const [authError, setAuthError] = useState('');
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
   useEffect(() => {
     let active = true;
@@ -96,6 +97,7 @@ function App() {
     const initData = String(telegram?.initData || '');
 
     const authenticate = async () => {
+      let authFailure = initData ? 'api_request_failed' : 'init_data_missing';
       if (initData) {
         try {
           const response = await fetch(`${API_BASE_URL}/api/auth/telegram`, {
@@ -104,7 +106,11 @@ function App() {
             body: JSON.stringify({ initData, clientId })
           });
           const payload = await response.json().catch(() => ({}));
-          if (!response.ok || !payload.token) throw new Error(payload.error || 'Telegram sign-in failed.');
+          if (!response.ok || !payload.token) {
+            const error = new Error(payload.error || 'Telegram sign-in failed.');
+            error.code = payload.code || `http_${response.status}`;
+            throw error;
+          }
           try {
             const previousUserId = localStorage.getItem(TELEGRAM_USER_ID_KEY) || '';
             const currentUserId = String(payload.user?.id || '');
@@ -118,10 +124,12 @@ function App() {
             setAuthToken(payload.token);
             setTelegramProfile(payload.user || null);
             setAuthStatus('authenticated');
+            setAuthError('');
           }
           return;
         } catch (error) {
-          console.warn('[auth] Telegram sign-in could not be refreshed:', error.message);
+          authFailure = error.code || 'network_error';
+          console.warn('[auth] Telegram sign-in could not be refreshed:', { code: authFailure, message: error.message, hasInitData: Boolean(initData), platform: telegram?.platform || 'unknown' });
         }
       }
 
@@ -137,10 +145,12 @@ function App() {
               setAuthToken(savedToken);
               setTelegramProfile(payload.user);
               setAuthStatus('authenticated');
+              setAuthError('');
             }
             return;
           }
-        } catch {}
+          authFailure = 'session_expired';
+        } catch { authFailure = 'api_unreachable'; }
         try { localStorage.removeItem(TELEGRAM_SESSION_KEY); localStorage.removeItem(TELEGRAM_USER_ID_KEY); } catch {}
       }
 
@@ -148,6 +158,7 @@ function App() {
         setAuthToken('');
         setTelegramProfile(null);
         setAuthStatus('anonymous');
+        setAuthError(authFailure);
         setCreations((previous) => previous.filter((item) => !item.accountSynced));
       }
     };
@@ -449,7 +460,8 @@ function App() {
       </section> : <section className="profile-card profile-guest">
         <div className="profile-avatar profile-avatar-placeholder"><User size={28} /></div>
         <h2>{tx('Connect your Telegram account', 'Подключи аккаунт Telegram')}</h2>
-        <p>{tx('Close this page, send /start to the bot, then open VibePhoto Studio using the button under its welcome message or the permanent Menu button beside the Telegram message field.', 'Закрой эту страницу, отправь боту команду /start и нажми «Explore VibePhoto Studio» под приветственным сообщением. Большая кнопка внизу чата открывает сайт, но не передаёт данные Telegram, необходимые для входа.')}</p>
+        <p>{tx('To sign in, open the Studio using the Menu button beside the message field in the bot chat, or the “Explore VibePhoto Studio” button under the welcome message after sending /start.', 'Для входа открой студию кнопкой Menu рядом с полем сообщения в чате с ботом или кнопкой «Explore VibePhoto Studio» под приветствием после команды /start.')}</p>
+        {authError && <p className="profile-auth-error">{tx('Sign-in check:', 'Причина, почему не выполнен вход:')} {({ init_data_missing: tx('Telegram did not send login data. Open the Mini App through the bot Menu or its welcome-message button.', 'Telegram не передал данные для входа. Открой приложение через кнопку Menu или кнопку под приветствием.'), signature_mismatch: tx('The API rejected the Telegram signature. The bot token in both BotHost services must match exactly.', 'API отклонил подпись Telegram. Токен бота в обоих сервисах BotHost должен полностью совпадать.'), token_missing: tx('The Telegram bot token is missing in the API service.', 'В сервисе API не найден токен Telegram.'), init_data_expired: tx('The Telegram launch data has expired. Close and reopen the Studio from the bot.', 'Данные запуска Telegram устарели. Закрой и снова открой студию через бота.'), hash_missing_or_invalid: tx('Telegram sent incomplete sign-in data. Reopen the Studio from the bot.', 'Telegram передал неполные данные для входа. Открой студию заново через бота.'), user_missing: tx('Telegram did not include the user details needed for sign-in.', 'Telegram не передал сведения пользователя для входа.'), session_expired: tx('Your saved session has expired. Reopen the Studio from the bot.', 'Сохранённая сессия истекла. Открой студию снова через бота.'), api_unreachable: tx('The VibePhoto API could not be reached. Check the API service deployment.', 'Не удалось связаться с VibePhoto API. Проверь развёртывание сервиса API.'), network_error: tx('The sign-in request could not reach the API.', 'Запрос входа не смог связаться с API.') }[authError] || authError)}</p>}
         <a className="create-button profile-gallery-button" href="https://t.me/VibePhotoStudioBot" target="_blank" rel="noreferrer">{tx('Open VibePhoto in Telegram', 'Открыть VibePhoto в Telegram')} <ChevronRight size={17} /></a>
       </section>}
     </main> : <main className="main-content placeholder-screen"><Sparkles size={35} /><h1>{activeTab}</h1><p>{tx('This section is coming soon.', 'Этот раздел скоро появится.')}</p><button className="create-button" onClick={() => setActiveTab('Home')}><ArrowLeft size={17} /> {tx('Back to Home', 'На главную')}</button></main>}
