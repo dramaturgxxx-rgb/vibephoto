@@ -346,6 +346,20 @@ async function handleUpdate(update) {
 }
 
 console.log(`[telegram] Starting VibePhoto chat bot with model ${MODEL}`);
+try {
+  const identity = await tg('getMe');
+  const response = await fetchStage('API Telegram token check', `${VIBEPHOTO_API_URL}/api/telegram/bot-auth-check`, {
+    headers: { Authorization: `Bearer ${TOKEN}` }
+  }, 1);
+  const check = await response.json().catch(() => ({}));
+  if (response.ok && check.botAuthorized) {
+    console.info('[auth-check] API accepts this bot token', { botUsername: identity.username || 'unknown' });
+  } else {
+    console.error('[auth-check] API does NOT accept this bot token', { botUsername: identity.username || 'unknown', apiStatus: response.status });
+  }
+} catch (error) {
+  console.error('[auth-check] Could not verify bot/API token match:', error.message);
+}
 await tg('setChatMenuButton', { menu_button: STUDIO_MENU_BUTTON }).then(() => console.info('[telegram] VibePhoto Studio menu button configured')).catch(error => console.warn('[telegram] Could not configure Studio menu button:', error.message));
 await tg('setMyCommands', { commands: [
   { command: 'new', description: 'Start a completely new creation' },
