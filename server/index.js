@@ -50,9 +50,17 @@ async function loadJobs() {
 }
 async function saveJobs() {
   jobsWriteQueue = jobsWriteQueue.then(async () => {
+    const now = Date.now();
+    for (const [id, job] of jobs) {
+      if (now - Number(job.createdAt || 0) >= CREATION_TTL_MS) {
+        jobs.delete(id);
+        if (job.imageFile && /^[a-f0-9-]+\\.(?:jpg|png|webp)$/i.test(job.imageFile)) {
+          await fs.unlink(path.join(TELEGRAM_GALLERY_DIR, job.imageFile)).catch(() => {});
+        }
+      }
+    }
     await fs.mkdir(path.dirname(JOBS_FILE), { recursive: true });
-    const live = [...jobs.values()].filter((job) => Date.now() - Number(job.createdAt || 0) < CREATION_TTL_MS);
-    await fs.writeFile(JOBS_FILE, JSON.stringify(live, null, 2), 'utf8');
+    await fs.writeFile(JOBS_FILE, JSON.stringify([...jobs.values()], null, 2), 'utf8');
   }).catch((error) => console.error('[jobs] save failed:', error.message));
   return jobsWriteQueue;
 }
