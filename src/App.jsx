@@ -139,6 +139,7 @@ function App() {
         setAuthToken('');
         setTelegramProfile(null);
         setAuthStatus('anonymous');
+        setCreations((previous) => previous.filter((item) => !item.accountSynced));
       }
     };
 
@@ -189,11 +190,11 @@ function App() {
         const payload = await response.json();
         if (!active || !Array.isArray(payload.creations)) return;
         const restored = payload.creations.filter((item) => item.status === 'completed' && item.imageUrl && item.template).map((item) => ({
-          id: item.id, createdAt: item.createdAt, image: item.imageUrl,
+          id: item.id, createdAt: item.createdAt, image: item.imageUrl, accountSynced: Boolean(authToken),
           template: templates.find((template) => template.id === item.template.id) || {
             id: item.template.id,
             title: item.template.title || (language === 'ru' ? 'Работа из Telegram' : 'Telegram creation'),
-            titleRu: language === 'ru' ? (item.template.titleRu || 'Работа из Telegram') : (item.template.title || 'Telegram creation'),
+            titleRu: item.template.titleRu || 'Работа из Telegram',
             category: 'For You',
             image: item.imageUrl,
             description: item.prompt || '',
@@ -201,7 +202,7 @@ function App() {
           },
           date: new Date(item.createdAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
         }));
-        if (restored.length) setCreations((previous) => mergeUniqueCreations(restored, previous));
+        if (restored.length) setCreations((previous) => mergeUniqueCreations(restored, authToken ? previous.map((item) => ({ ...item, accountSynced: true })) : previous));
 
         // If the page was refreshed during generation, reconnect the screen to the
         // already-running server-side Polza job instead of returning to Home.
@@ -332,7 +333,7 @@ function App() {
       setGenerationResult(imageUrl);
       const createdAt = Date.now();
       const newCreation = {
-        id: createdAt, createdAt, template: selectedTemplate, image: imageUrl,
+        id: createdAt, createdAt, template: selectedTemplate, image: imageUrl, accountSynced: Boolean(authToken),
         date: new Date(createdAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       };
       setCreations((previous) => mergeUniqueCreations([newCreation], previous));
@@ -435,7 +436,7 @@ function App() {
         <div className="profile-stats"><div><strong>{creations.length}</strong><span>{tx('Creations', 'Работы')}</span></div><div><strong>{tx('7 days', '7 дней')}</strong><span>{tx('Gallery storage', 'Хранение галереи')}</span></div></div>
         <p className="profile-note">{tx('Your website generations and images created in the Telegram bot are collected in My Creations.', 'Генерации на сайте и изображения, созданные в Telegram-боте, собраны в разделе «Мои работы».')}</p>
         <button className="create-button profile-gallery-button" onClick={() => setActiveTab('Creations')}><Images size={17} /> {tx('Open My Creations', 'Открыть мои работы')} <ChevronRight size={17} /></button>
-        <button className="profile-signout" onClick={() => { try { localStorage.removeItem(TELEGRAM_SESSION_KEY); } catch {} setAuthToken(''); setTelegramProfile(null); setAuthStatus('anonymous'); }}>{tx('Sign out on this device', 'Выйти на этом устройстве')}</button>
+        <button className="profile-signout" onClick={() => { try { localStorage.removeItem(TELEGRAM_SESSION_KEY); } catch {} setAuthToken(''); setTelegramProfile(null); setAuthStatus('anonymous'); setCreations((previous) => previous.filter((item) => !item.accountSynced)); }}>{tx('Sign out on this device', 'Выйти на этом устройстве')}</button>
       </section> : <section className="profile-card profile-guest">
         <div className="profile-avatar profile-avatar-placeholder"><User size={28} /></div>
         <h2>{tx('Connect your Telegram account', 'Подключи аккаунт Telegram')}</h2>
