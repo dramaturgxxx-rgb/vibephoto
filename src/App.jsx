@@ -449,7 +449,7 @@ function App() {
       </section> : <section className="profile-card profile-guest">
         <div className="profile-avatar profile-avatar-placeholder"><User size={28} /></div>
         <h2>{tx('Connect your Telegram account', 'Подключи аккаунт Telegram')}</h2>
-        <p>{tx('Open VibePhoto from the Telegram bot to sign in securely and see your bot creations together with website generations.', 'Открой VibePhoto через Telegram-бота, чтобы безопасно войти и видеть работы из бота вместе с генерациями на сайте.')}</p>
+        <p>{tx('Close this page, send /start to the bot, then tap “Explore VibePhoto Studio” under its welcome message. The large reply-keyboard button opens the app but does not pass the Telegram account details required for sign-in.', 'Открой VibePhoto через Telegram-бота, чтобы безопасно войти и видеть работы из бота вместе с генерациями на сайте.')}</p>
         <a className="create-button profile-gallery-button" href="https://t.me/VibePhotoStudioBot" target="_blank" rel="noreferrer">{tx('Open VibePhoto in Telegram', 'Открыть VibePhoto в Telegram')} <ChevronRight size={17} /></a>
       </section>}
     </main> : <main className="main-content placeholder-screen"><Sparkles size={35} /><h1>{activeTab}</h1><p>{tx('This section is coming soon.', 'Этот раздел скоро появится.')}</p><button className="create-button" onClick={() => setActiveTab('Home')}><ArrowLeft size={17} /> {tx('Back to Home', 'На главную')}</button></main>}
