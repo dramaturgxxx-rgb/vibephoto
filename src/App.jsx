@@ -133,7 +133,9 @@ function App() {
         }
       }
 
-      if (savedToken) {
+      // Never reuse a previous user's session when Telegram supplied fresh launch data
+      // but the current signature could not be verified.
+      if (savedToken && !initData) {
         try {
           const response = await fetch(`${API_BASE_URL}/api/me`, {
             headers: { Authorization: `Bearer ${savedToken}` },
