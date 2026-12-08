@@ -82,7 +82,7 @@ async function sendWelcome(chatId) {
   const caption = `Welcome to VibePhoto! ✨\n\nCreate any image just by describing it.\n\n🎨 *Create from text:* write what you want to see.\n📸 *Edit your photo:* send a photo, then describe what to change.\n\nYou can change the background, clothes, hairstyle, lighting, mood or style. Be as detailed as you like — your imagination is the only limit.\n\nReady? Just send a prompt or a photo!`;
   const keyboard = { inline_keyboard: [
     [{ text: '✨ Create an image', callback_data: 'create' }],
-    [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', callback_data: 'studio' }],
+    [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
     [{ text: '❔ How to use', callback_data: 'help' }]
   ] };
   try {
