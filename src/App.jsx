@@ -120,6 +120,18 @@ function App() {
             if (currentUserId) localStorage.setItem(TELEGRAM_USER_ID_KEY, currentUserId);
             localStorage.setItem(TELEGRAM_SESSION_KEY, payload.token);
           } catch {}
+          try {
+            await fetch(`${API_BASE_URL}/api/account/link-device`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${payload.token}`
+              },
+              body: JSON.stringify({ clientId })
+            });
+          } catch (linkError) {
+            console.warn('[gallery] could not link this device history:', linkError.message);
+          }
           if (active) {
             setAuthToken(payload.token);
             setTelegramProfile(payload.user || null);
@@ -143,6 +155,18 @@ function App() {
           });
           const payload = await response.json().catch(() => ({}));
           if (response.ok && payload.user) {
+            try {
+              await fetch(`${API_BASE_URL}/api/account/link-device`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${savedToken}`
+                },
+                body: JSON.stringify({ clientId })
+              });
+            } catch (linkError) {
+              console.warn('[gallery] could not link this device history:', linkError.message);
+            }
             if (active) {
               setAuthToken(savedToken);
               setTelegramProfile(payload.user);
