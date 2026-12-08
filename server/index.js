@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,6 +29,13 @@ const DEFAULT_MODEL = 'openai/gpt-image-2.5-flare';
 
 const MAX_BODY_BYTES = 45 * 1024 * 1024;
 const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const PUBLIC_API_URL = String(process.env.PUBLIC_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
+const TELEGRAM_GALLERY_DIR = path.join(rootDir, 'data', 'telegram-gallery');
+const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
+const SESSION_SIGNING_KEY = TELEGRAM_BOT_TOKEN
+  ? createHmac('sha256', 'VibePhotoSessionV1').update(TELEGRAM_BOT_TOKEN).digest()
+  : null;
 const JOBS_FILE = path.join(rootDir, 'data', 'polza-jobs.json');
 const jobs = new Map();
 let jobsWriteQueue = Promise.resolve();
@@ -80,7 +87,8 @@ async function resumePolzaJob(record) {
 
 function publicJob(job) {
   return { id: job.id, clientId: job.clientId, status: job.status, imageUrl: job.imageUrl || null,
-    template: job.template || null, createdAt: job.createdAt, error: job.error || null };
+    template: job.template || null, prompt: job.prompt || '', source: job.source || 'studio',
+    createdAt: job.createdAt, error: job.error || null };
 }
 
 
@@ -91,11 +99,93 @@ const COUPLE_TEMPLATE_IDS = new Set([
   'tpl-085', 'tpl-086', 'tpl-087'
 ]);
 
+function constantTimeEqual(left, right) {
+  const a = Buffer.from(String(left || ''));
+  const b = Buffer.from(String(right || ''));
+  return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+}
+
+function verifyTelegramInitData(initData) {
+  if (!TELEGRAM_BOT_TOKEN || typeof initData !== 'string' || !initData) return null;
+  const params = new URLSearchParams(initData);
+  const receivedHash = params.get('hash') || '';
+  if (!/^[a-f0-9]{64}$/i.test(receivedHash)) return null;
+
+  const authDate = Number(params.get('auth_date'));
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authDate) || authDate > nowSeconds + 60 || nowSeconds - authDate > 24 * 60 * 60) return null;
+
+  const dataCheckString = [...params.entries()]
+    .filter(([key]) => key !== 'hash')
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\\n');
+
+  const secretKey = createHmac('sha256', 'WebAppData').update(TELEGRAM_BOT_TOKEN).digest();
+  const calculatedHash = createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
+  if (!constantTimeEqual(calculatedHash.toLowerCase(), receivedHash.toLowerCase())) return null;
+
+  try {
+    const user = JSON.parse(params.get('user') || 'null');
+    if (!user || !/^\\d+$/.test(String(user.id || ''))) return null;
+    return {
+      id: String(user.id),
+      firstName: String(user.first_name || ''),
+      lastName: String(user.last_name || ''),
+      username: String(user.username || ''),
+      photoUrl: typeof user.photo_url === 'string' ? user.photo_url : '',
+      languageCode: String(user.language_code || '')
+    };
+  } catch {
+    return null;
+  }
+}
+
+function issueTelegramSession(user) {
+  const payload = {
+    ...user,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', SESSION_SIGNING_KEY).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+}
+
+function getTelegramSession(req) {
+  if (!SESSION_SIGNING_KEY) return null;
+  const authorization = String(req.headers.authorization || '');
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return null;
+  const [encoded, suppliedSignature, extra] = match[1].split('.');
+  if (!encoded || !suppliedSignature || extra) return null;
+  const expectedSignature = createHmac('sha256', SESSION_SIGNING_KEY).update(encoded).digest('base64url');
+  if (!constantTimeEqual(expectedSignature, suppliedSignature)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    if (!/^\\d+$/.test(String(payload.sub || payload.id || '')) || Number(payload.exp) <= Math.floor(Date.now() / 1000)) return null;
+    return {
+      id: String(payload.sub || payload.id),
+      firstName: String(payload.firstName || ''),
+      lastName: String(payload.lastName || ''),
+      username: String(payload.username || ''),
+      photoUrl: typeof payload.photoUrl === 'string' ? payload.photoUrl : '',
+      languageCode: String(payload.languageCode || '')
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hasTelegramBotAuthorization(req) {
+  const authorization = String(req.headers.authorization || '');
+  return Boolean(TELEGRAM_BOT_TOKEN && constantTimeEqual(authorization, `Bearer ${TELEGRAM_BOT_TOKEN}`));
+}
+
 const json = (res, status, data) => {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Vary': 'Origin'
   };
@@ -454,9 +544,101 @@ const server = http.createServer(async (req, res) => {
 
 
 
+  if (req.method === 'POST' && url.pathname === '/api/auth/telegram') {
+    try {
+      const body = await readBody(req);
+      const user = verifyTelegramInitData(body.initData);
+      if (!user) return json(res, 401, { error: 'Не удалось подтвердить вход через Telegram. Закрой и заново открой Mini App.' });
+
+      const previousClientId = String(body.clientId || '');
+      if (/^[a-f0-9-]{36}$/i.test(previousClientId)) {
+        let migrated = false;
+        for (const job of jobs.values()) {
+          if (job.clientId === previousClientId) {
+            job.clientId = `telegram:${user.id}`;
+            migrated = true;
+          }
+        }
+        if (migrated) await saveJobs();
+      }
+
+      const token = issueTelegramSession(user);
+      console.info('[auth] Telegram user authenticated', { userId: user.id, migratedLocalGallery: Boolean(previousClientId) });
+      return json(res, 200, { token, user });
+    } catch (error) {
+      console.error('[auth] Telegram sign-in failed:', error.message);
+      return json(res, error.status || 500, { error: 'Не удалось выполнить вход через Telegram.' });
+    }
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/me') {
+    const user = getTelegramSession(req);
+    if (!user) return json(res, 401, { error: 'Требуется повторный вход через Telegram.' });
+    return json(res, 200, { user });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/telegram/creations') {
+    if (!hasTelegramBotAuthorization(req)) return json(res, 401, { error: 'Unauthorized.' });
+    try {
+      const body = await readBody(req);
+      const userId = String(body.userId || '');
+      const mimeType = String(body.mimeType || '').toLowerCase();
+      const imageBase64 = String(body.imageBase64 || '');
+      const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/jpeg' ? 'jpg' : '';
+      if (!/^\\d+$/.test(userId) || !extension || !imageBase64 || !/^[a-z0-9+/=]+$/i.test(imageBase64)) {
+        return json(res, 400, { error: 'Invalid Telegram creation payload.' });
+      }
+      const imageBytes = Buffer.from(imageBase64, 'base64');
+      if (!imageBytes.length || imageBytes.length > 15 * 1024 * 1024) return json(res, 413, { error: 'Image must be no larger than 15 MB.' });
+
+      const fileName = `${randomUUID()}.${extension}`;
+      await fs.mkdir(TELEGRAM_GALLERY_DIR, { recursive: true });
+      await fs.writeFile(path.join(TELEGRAM_GALLERY_DIR, fileName), imageBytes);
+
+      const createdAt = Number(body.createdAt) > 0 ? Number(body.createdAt) : Date.now();
+      const record = {
+        id: randomUUID(),
+        clientId: `telegram:${userId}`,
+        status: 'completed',
+        createdAt,
+        completedAt: createdAt,
+        imageUrl: `${PUBLIC_API_URL}/api/telegram-images/${fileName}`,
+        template: { id: 'telegram-creation', title: 'Telegram creation' },
+        prompt: String(body.prompt || '').slice(0, 500),
+        source: 'telegram',
+        imageFile: fileName
+      };
+      jobs.set(record.id, record);
+      await saveJobs();
+      console.info('[gallery] synced Telegram creation', { userId, creationId: record.id });
+      return json(res, 201, { ok: true, id: record.id });
+    } catch (error) {
+      console.error('[gallery] Telegram creation sync failed:', error.message);
+      return json(res, error.status || 500, { error: 'Could not save Telegram creation.' });
+    }
+  }
+
+  const telegramImageMatch = url.pathname.match(/^\\/api\\/telegram-images\\/([a-f0-9-]+\\.(?:jpg|png|webp))$/i);
+  if (req.method === 'GET' && telegramImageMatch) {
+    try {
+      const fileName = telegramImageMatch[1];
+      const bytes = await fs.readFile(path.join(TELEGRAM_GALLERY_DIR, fileName));
+      const extension = path.extname(fileName).toLowerCase();
+      const contentType = extension === '.png' ? 'image/png' : extension === '.webp' ? 'image/webp' : 'image/jpeg';
+      res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(bytes);
+    } catch {
+      return json(res, 404, { error: 'Изображение не найдено.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/creations') {
-    const clientId = String(url.searchParams.get('clientId') || '');
-    if (!/^[a-f0-9-]{36}$/i.test(clientId)) return json(res, 400, { error: 'Некорректный идентификатор галереи.' });
+    const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+    const telegramUser = getTelegramSession(req);
+    if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
+    const requestedClientId = String(url.searchParams.get('clientId') || '');
+    const clientId = telegramUser ? `telegram:${telegramUser.id}` : requestedClientId;
+    if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(clientId)) return json(res, 400, { error: 'Некорректный идентификатор галереи.' });
     const items = [...jobs.values()].filter((job) => job.clientId === clientId && Date.now() - Number(job.createdAt) < CREATION_TTL_MS).sort((a,b) => b.createdAt-a.createdAt).map(publicJob);
     return json(res, 200, { creations: items });
   }
@@ -464,8 +646,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/generate') {
     try {
       const body = await readBody(req);
-      if (!/^[a-f0-9-]{36}$/i.test(String(body.clientId || ''))) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
-      const result = await generatePhoto(body);
+      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const telegramUser = getTelegramSession(req);
+      if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
+      const clientId = telegramUser ? `telegram:${telegramUser.id}` : String(body.clientId || '');
+      if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(clientId)) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
+      const result = await generatePhoto({ ...body, clientId });
       return json(res, result.jobId ? 202 : 200, result);
     } catch (error) {
       console.error('[generation]', error.message);
