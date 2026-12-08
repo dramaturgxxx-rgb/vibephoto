@@ -1,19 +1,33 @@
-# vibephoto
-AI Photo Generator — Telegram Mini App
+# VibePhoto
+AI Photo Generator and Telegram Mini App.
 
+## Telegram account and shared gallery
 
-## Polza AI local image-generation setup
+The Telegram Mini App authenticates users using Telegram's signed `initData`. The API verifies the signature with the bot token and issues a time-limited VibePhoto session. The browser never supplies a trusted Telegram user ID by itself.
 
-1. Install dependencies once: `npm.cmd install`
-2. Copy `.env.example` to a new file named `.env` in the project root.
-3. Put your Polza API key in `.env` as the value of `POLZA_API_KEY`. Never commit `.env` or send the key in chat.
-4. Open one PowerShell window in the project folder and run: `npm.cmd run server`
-5. Open a second PowerShell window in the same folder and run: `npm.cmd run dev`
-6. Open the Vite address shown in the second window.
+For the shared account and gallery to work:
 
-The API server reads the template catalog on the server, builds the generation prompt there, sends the uploaded photo as a reference to Polza AI, waits for the image task, and returns the resulting temporary image URL. Polza-hosted result URLs may expire according to the provider's retention policy. The generated images are currently kept in the Mini App's in-memory gallery only; persistent user accounts, storage, billing, Telegram authentication, and Stars payments are not included in this starter.
+1. In BotHost, open the **VibePhoto API** service and add `TELEGRAM_BOT_TOKEN` with the exact same bot token already configured in **VibePhoto Telegram Bot**.
+2. Keep that token in the Telegram bot service as well. Do not put it in Cloudflare or frontend code.
+3. Deploy the API service, the Telegram bot service, and the Cloudflare Pages/Workers site from the latest `main` branch.
+4. Open the Mini App from the bot. In **Profile**, the Telegram account should show as connected.
 
+Existing website jobs stored under the browser's anonymous gallery ID are moved to the Telegram account at the first successful Telegram sign-in from that browser. New website generations and new Telegram bot generations are then saved under the same Telegram account. Bot images are copied to the API service so they can be shown in the website gallery.
 
-## Polza model configuration
+The API's `/api/health` response includes `telegramAuthEnabled: true` when the required bot token is configured on the API service. If it is false, Telegram sign-in and bot-to-gallery synchronization cannot work yet.
 
-The default image model is `openai/gpt-image-2.5-flare`. The starter sends a portrait `3:4` aspect ratio and `1K` image resolution, which are listed as supported parameters for this model in Polza's model catalog. The selected template preview is sent as a visual reference alongside the user's uploaded photo. The preview is a style reference; the uploaded photo is the identity reference.
+Optional environment variables:
+
+- `VIBEPHOTO_API_URL` — shared API URL used by the bot; defaults to the current BotHost API URL.
+- `PUBLIC_API_URL` — public API URL used to construct links to saved Telegram gallery images; defaults to the current BotHost API URL.
+- `VIBEPHOTO_STUDIO_URL` — public Mini App URL used by the Telegram bot.
+
+## Local development
+
+1. Install dependencies: `npm.cmd install`.
+2. Copy `.env.example` to `.env`.
+3. Configure `POLZA_API_KEY`; for local Telegram Mini App authentication, also configure `TELEGRAM_BOT_TOKEN`.
+4. Start the API: `npm.cmd run server`.
+5. Start Vite in another terminal: `npm.cmd run dev`.
+
+The production site uses the public BotHost API; local Vite development proxies `/api` to `http://localhost:3001`.
