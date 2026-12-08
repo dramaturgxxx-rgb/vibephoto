@@ -388,8 +388,9 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
     let referenceImages = [{ type: 'url', data: imageDataUrl }];
     if (isCouple) referenceImages.push({ type: 'url', data: imageDataUrl2 });
 
+    let previewBytes = null;
     try {
-      const previewBytes = await loadTemplatePreview(template.preview);
+      previewBytes = await loadTemplatePreview(template.preview);
       if (previewBytes) {
         const previewMime = path.extname(String(template.preview || '')).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
         referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
