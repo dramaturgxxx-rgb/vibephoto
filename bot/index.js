@@ -83,12 +83,12 @@ async function sendStudioPlaceholder(chatId) {
   return tg('sendMessage', { chat_id: chatId, text: '✨ Open VibePhoto Studio right here in Telegram.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', web_app: { url: STUDIO_URL } }]] } });
 }
 async function sendStudioKeyboard(chatId) {
-  return sendText(chatId, '🔐 To sign in and sync your gallery, open VibePhoto Studio using the button under the welcome message or the Telegram Menu button beside the message field.', { remove_keyboard: true });
+  return sendText(chatId, '🌐 Want one shared gallery for your chat and the Studio? Open VibePhoto Studio using the button under the welcome message or the Telegram Menu button. This is optional — you can create and edit images right here in the chat.', { remove_keyboard: true });
 }
 async function sendWelcome(chatId) {
-  const caption = `Welcome to VibePhoto! ✨\n\nTo sign in and keep one shared gallery, open VibePhoto Studio using the button below or the Menu button beside the message field.\n\nCreate any image just by describing it.\n\n🎨 *Create from text:* write what you want to see.\n📸 *Edit your photo:* send a photo, then describe what to change.\n\nYou can change the background, clothes, hairstyle, lighting, mood or style. Be as detailed as you like — your imagination is the only limit.\n\nReady? Just send a prompt or a photo!`;
+  const caption = `Welcome to VibePhoto! ✨\n\n*CREATE IMAGES RIGHT HERE IN THIS CHAT.*\nNo need to open the Studio or press a button — just type a description and send it.\n\n🎨 *Create from text*\nTell me what you want to see. Example: “A cozy Christmas portrait of me by a fireplace, warm lights, cinematic photo.”\n\n📸 *Edit a photo*\nSend a photo, then write what to change. Or add your instructions as the photo caption. I’ll keep the person recognizable and make the requested edits.\n\n🔁 *Edit your result*\nAfter I send an image, describe the next change and I’ll edit that image. To start a completely new image, tap *New creation*.\n\n🌐 *VibePhoto Studio*\nOptional: open Studio to browse ready-made templates and keep one gallery shared with this chat.\n\nReady? Send a description or a photo!`;
   const keyboard = { inline_keyboard: [
-    [{ text: '✨ Create an image', callback_data: 'create' }],
+    [{ text: '✨ New creation', callback_data: 'create' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
     [{ text: '✏️ Edit latest', callback_data: 'edit_current' }, { text: '🧹 Reset photo', callback_data: 'reset_current' }],
     [{ text: '❔ How to use', callback_data: 'help' }]
@@ -290,7 +290,7 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
     } catch (syncError) {
       console.warn('[gallery] could not sync creation to Studio; bot history is still saved:', syncError.message);
     }
-    await sendText(chatId, 'Want to refine it? Just describe the next change. Or send a new prompt to start from scratch.');
+    await sendText(chatId, '✨ Want to change something? Just describe the next edit and I’ll update this image.\n\n🆕 Want a completely new image? Tap “New creation” below the image first, then send a new description.');
   } catch (error) {
     console.error('[telegram] generation workflow failed:', errorDetails(error));
     if (sourceImage && !session.pendingImage) { session.pendingImage = sourceImage; session.mode = 'edit'; }
@@ -318,9 +318,9 @@ async function handleCallback(query) {
   const data = query.data || '';
   await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
   if (data === 'home') return sendWelcome(chatId);
-  if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ New creation started. Describe any image you want, or send a photo to edit. Your previous image will not be used.'); }
+  if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ Ready for a new image!\n\nType a description and send it to create an image from scratch, or send a photo with instructions to edit it. Your previous image will not be used.'); }
   if (data === 'edit_current') { const session = getSession(String(query.from?.id || chatId)); if (!session.lastImage) return sendText(chatId, 'Send me a photo first, then describe what you want to change.'); session.mode = 'edit'; session.pendingImage = null; return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.'); }
-  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 Create from scratch: send a text description or tap “New creation”.\n📸 Edit a photo: send a photo, then send a message describing the changes. You can also add the description as the photo caption.\n🔁 Refine: after I send the result, tap “Edit this image” and describe another change.\n🧹 Reset clears the current photo and starts from scratch.\n\nTip: mention the subject, setting, style, lighting and details you want.', BOT_ACTIONS_KEYBOARD);
+  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 *Create a new image:* type what you want to see and send the message. You can do this right here — no Studio needed. If you were editing a previous image, tap “New creation” first.\n📸 *Edit a photo:* send a photo with instructions in its caption, or send the photo first and your instructions in the next message.\n🔁 *Refine a result:* after I send an image, simply describe the next change. I’ll edit the latest image.\n🆕 *Start fresh:* tap “New creation” to forget the current image and start from scratch.\n🖼 *My Creations:* view your saved images.\n🌐 *Studio:* browse ready-made templates and use one shared gallery with this chat.', BOT_ACTIONS_KEYBOARD);
   if (data === 'reset_current') {
     sessions.set(String(query.from?.id || chatId), { mode: 'create', pendingImage: null, lastImage: null, busy: false });
     return sendText(chatId, '🧹 Current photo cleared. Send a new prompt or upload another photo.', BOT_ACTIONS_KEYBOARD);
