@@ -393,6 +393,7 @@ function App() {
   };
   const openCreation = (creation) => { setSelectedTemplate(creation.template); setGenerationResult(creation.image); setActiveTab('Result'); };
   const downloadResult = async () => {
+    console.info('[download] using VibePhoto API proxy handler');
     const imageUrl = generationResult || selectedTemplate?.image;
     if (!imageUrl) return;
     try {
