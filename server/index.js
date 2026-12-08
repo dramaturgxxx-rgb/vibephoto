@@ -626,6 +626,35 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { user });
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/account/link-device') {
+    const user = getTelegramSession(req);
+    if (!user) return json(res, 401, { error: 'Требуется повторный вход через Telegram.' });
+    try {
+      const body = await readBody(req);
+      const clientId = String(body.clientId || '');
+      if (!/^[a-f0-9-]{36}$/i.test(clientId)) {
+        return json(res, 400, { error: 'Некорректный идентификатор устройства.' });
+      }
+      const accountId = `telegram:${user.id}`;
+      let migratedCount = 0;
+      for (const job of jobs.values()) {
+        if (job.clientId === clientId) {
+          job.clientId = accountId;
+          migratedCount += 1;
+        }
+      }
+      if (migratedCount) await saveJobs();
+      console.info('[gallery] linked device history to Telegram account', {
+        userId: user.id,
+        migratedCount
+      });
+      return json(res, 200, { ok: true, migratedCount });
+    } catch (error) {
+      console.error('[gallery] device history link failed:', error.message);
+      return json(res, 500, { error: 'Не удалось перенести историю этого устройства в аккаунт.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/telegram/bot-auth-check') {
     if (!hasTelegramBotAuthorization(req)) {
       console.warn('[auth-check] Telegram bot token rejected by API');
