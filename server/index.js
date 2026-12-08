@@ -600,6 +600,14 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { user });
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/telegram/bot-auth-check') {
+    if (!hasTelegramBotAuthorization(req)) {
+      console.warn('[auth-check] Telegram bot token rejected by API');
+      return json(res, 401, { ok: false, botAuthorized: false });
+    }
+    return json(res, 200, { ok: true, botAuthorized: true, telegramAuthEnabled: Boolean(TELEGRAM_BOT_TOKEN) });
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/telegram/creations') {
     if (!hasTelegramBotAuthorization(req)) return json(res, 401, { error: 'Unauthorized.' });
     try {
