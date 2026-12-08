@@ -1,6 +1,20 @@
 # VibePhoto
 AI Photo Generator and Telegram Mini App.
 
+
+## Telegram Mini App sign-in token on Bothost
+
+Bothost may expose `TELEGRAM_BOT_TOKEN` as a read-only system variable that belongs to the Telegram bot assigned to that service. The VibePhoto API service can be attached to a different bot from the public Studio bot.
+
+On the **VibePhoto API** service, add a separate user-defined environment variable:
+
+- Key: `VIBEPHOTO_LOGIN_BOT_TOKEN`
+- Value: the token for `@VibePhotoStudioBot` (the same token used by the **VibePhoto Telegram Bot** service)
+
+Do not try to edit the read-only `TELEGRAM_BOT_TOKEN` system variable. The API now prioritizes `VIBEPHOTO_LOGIN_BOT_TOKEN` for Telegram Mini App signature validation, account sessions, and bot-to-gallery authorization. The bot service continues to use its own `TELEGRAM_BOT_TOKEN`.
+
+After adding the custom variable, redeploy **VibePhoto API** and check `/api/health` for `telegramAuthTokenSource: "custom"`. Then check `/api/health/telegram-token`; the username must be `VibePhotoStudioBot`.
+
 ## Telegram account and shared gallery
 
 The Telegram Mini App authenticates users using Telegram's signed `initData`. The API verifies the signature with the bot token and issues a time-limited VibePhoto session. The browser never supplies a trusted Telegram user ID by itself.
