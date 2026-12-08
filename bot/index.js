@@ -345,7 +345,7 @@ async function handleUpdate(update) {
   const text = message.text || '';
   if (text === STUDIO_BUTTON) return sendStudioPlaceholder(chatId);
   if (text.startsWith('/start') || text.startsWith('/menu')) return sendWelcome(chatId);
-  if (text.startsWith('/new')) { const session = getSession(userId); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ New creation started. Describe an image or send a photo to edit.'); }
+  if (text.startsWith('/new')) { const session = getSession(userId); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ Ready for a new image!\n\nType a description and send it to create an image from scratch, or send a photo with instructions to edit it. Your previous image will not be used.'); }
   if (text.startsWith('/edit')) { const session = getSession(userId); if (!session.lastImage) return sendText(chatId, 'There is no current image to edit. Send a photo first.'); session.mode = 'edit'; return sendText(chatId, '✏️ Edit mode is on. Describe the changes you want.'); }
   if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
   if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
