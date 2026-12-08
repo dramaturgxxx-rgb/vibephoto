@@ -527,6 +527,32 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY), telegramAuthEnabled: Boolean(TELEGRAM_BOT_TOKEN) });
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/health/telegram-token') {
+    const token = TELEGRAM_BOT_TOKEN;
+    if (!token) return json(res, 200, { configured: false, ok: false, reason: 'token_missing' });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: controller.signal });
+      const payload = await response.json().catch(() => ({}));
+      return json(res, 200, {
+        configured: true,
+        ok: response.ok && Boolean(payload.ok),
+        botUsername: payload.result?.username || null,
+        reason: response.ok && payload.ok ? null : 'telegram_rejected_api_token'
+      });
+    } catch (error) {
+      return json(res, 200, {
+        configured: true,
+        ok: false,
+        reason: controller.signal.aborted ? 'telegram_check_timeout' : (error.cause?.code || error.name || 'network_error')
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/health/provider') {
     const apiKey = process.env.POLZA_API_KEY;
     if (!apiKey) return json(res, 503, { ok: false, error: 'POLZA_API_KEY is not configured.' });
