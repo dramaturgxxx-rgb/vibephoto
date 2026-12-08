@@ -793,7 +793,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/download-image-ticket') {
     try {
       const body = await readBody(req);
-      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
       const telegramUser = getTelegramSession(req);
       if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
 
@@ -836,7 +836,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  const downloadTicketMatch = url.pathname.match(/^\\/api\\/download-image-ticket\\/([a-f0-9-]{36})$/i);
+  const downloadTicketMatch = url.pathname.match(/^\/api\/download-image-ticket\/([a-f0-9-]{36})$/i);
   if (req.method === 'GET' && downloadTicketMatch) {
     // Telegram's native Mini App downloader requests the file without the
     // app's Authorization header. This unguessable ticket is valid for 5 minutes.
