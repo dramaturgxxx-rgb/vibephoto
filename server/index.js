@@ -129,7 +129,7 @@ function verifyTelegramInitData(initData) {
     .map(([key, value]) => `${key}=${value}`)
     .join('\n');
 
-  const secretKey = createHmac('sha256', TELEGRAM_BOT_TOKEN).update('WebAppData').digest();
+  const secretKey = createHmac('sha256', 'WebAppData').update(TELEGRAM_BOT_TOKEN).digest();
   const calculatedHash = createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
   if (!constantTimeEqual(calculatedHash.toLowerCase(), receivedHash.toLowerCase())) return null;
 
