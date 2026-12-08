@@ -114,41 +114,49 @@ function constantTimeEqual(left, right) {
 }
 
 function verifyTelegramInitData(initData) {
-  if (!TELEGRAM_BOT_TOKEN || typeof initData !== 'string' || !initData) return null;
+  if (!TELEGRAM_BOT_TOKEN) return { user: null, reason: 'token_missing' };
+  if (typeof initData !== 'string' || !initData) return { user: null, reason: 'init_data_missing' };
+
   const params = new URLSearchParams(initData);
   const receivedHash = params.get('hash') || '';
-  if (!/^[a-f0-9]{64}$/i.test(receivedHash)) return null;
+  if (!/^[a-f0-9]{64}$/i.test(receivedHash)) return { user: null, reason: 'hash_missing_or_invalid' };
 
   const authDate = Number(params.get('auth_date'));
   const nowSeconds = Math.floor(Date.now() / 1000);
-  if (!Number.isFinite(authDate) || authDate > nowSeconds + 60 || nowSeconds - authDate > 24 * 60 * 60) return null;
+  if (!Number.isFinite(authDate) || authDate > nowSeconds + 60 || nowSeconds - authDate > 24 * 60 * 60) {
+    return { user: null, reason: 'init_data_expired' };
+  }
 
   const dataCheckString = [...params.entries()]
     .filter(([key]) => key !== 'hash')
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
-    .join('\n');
+    .join('\\n');
 
   const secretKey = createHmac('sha256', 'WebAppData').update(TELEGRAM_BOT_TOKEN).digest();
   const calculatedHash = createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-  if (!constantTimeEqual(calculatedHash.toLowerCase(), receivedHash.toLowerCase())) return null;
+  if (!constantTimeEqual(calculatedHash.toLowerCase(), receivedHash.toLowerCase())) {
+    return { user: null, reason: 'signature_mismatch' };
+  }
 
   try {
     const user = JSON.parse(params.get('user') || 'null');
-    if (!user || !/^\d+$/.test(String(user.id || ''))) return null;
+    if (!user || !/^\\d+$/.test(String(user.id || ''))) return { user: null, reason: 'user_missing' };
     return {
-      id: String(user.id),
-      firstName: String(user.first_name || ''),
-      lastName: String(user.last_name || ''),
-      username: String(user.username || ''),
-      photoUrl: typeof user.photo_url === 'string' ? user.photo_url : '',
-      languageCode: String(user.language_code || '')
+      user: {
+        id: String(user.id),
+        firstName: String(user.first_name || ''),
+        lastName: String(user.last_name || ''),
+        username: String(user.username || ''),
+        photoUrl: typeof user.photo_url === 'string' ? user.photo_url : '',
+        languageCode: String(user.language_code || '')
+      },
+      reason: null
     };
   } catch {
-    return null;
+    return { user: null, reason: 'user_invalid' };
   }
 }
-
 function issueTelegramSession(user) {
   const payload = {
     ...user,
@@ -555,8 +563,15 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/auth/telegram') {
     try {
       const body = await readBody(req);
-      const user = verifyTelegramInitData(body.initData);
-      if (!user) return json(res, 401, { error: 'Не удалось подтвердить вход через Telegram. Закрой и заново открой Mini App.' });
+      const verification = verifyTelegramInitData(body.initData);
+      const user = verification.user;
+      if (!user) {
+        console.warn('[auth] Telegram initData rejected', { reason: verification.reason });
+        return json(res, 401, {
+          code: verification.reason,
+          error: 'Telegram login data could not be verified. Reopen the Mini App from the bot Menu button or the button under /start.'
+        });
+      }
 
       const previousClientId = String(body.clientId || '');
       if (/^[a-f0-9-]{36}$/i.test(previousClientId)) {
