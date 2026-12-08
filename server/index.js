@@ -625,7 +625,7 @@ const server = http.createServer(async (req, res) => {
       const bytes = await fs.readFile(path.join(TELEGRAM_GALLERY_DIR, fileName));
       const extension = path.extname(fileName).toLowerCase();
       const contentType = extension === '.png' ? 'image/png' : extension === '.webp' ? 'image/webp' : 'image/jpeg';
-      res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+      res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Origin', ...(res.__vibePhotoAllowedOrigin ? { 'Access-Control-Allow-Origin': res.__vibePhotoAllowedOrigin } : {}) });
       return res.end(bytes);
     } catch {
       return json(res, 404, { error: 'Изображение не найдено.' });
