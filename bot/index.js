@@ -83,10 +83,22 @@ async function sendStudioPlaceholder(chatId) {
   return tg('sendMessage', { chat_id: chatId, text: '✨ Open VibePhoto Studio right here in Telegram.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', web_app: { url: STUDIO_URL } }]] } });
 }
 async function sendStudioKeyboard(chatId) {
-  return sendText(chatId, '🌐 Want one shared gallery for your chat and the Studio? Open VibePhoto Studio using the button under the welcome message or the Telegram Menu button. This is optional — you can create and edit images right here in the chat.', { remove_keyboard: true });
+  return sendText(chatId, '🎨 *In VibePhoto Studio:* browse ready-made templates, choose a style, upload your photo, and generate step by step. Open Studio with the button below or the Telegram Menu button. Use the chat whenever you want to create from a text description or edit a photo freely.', { remove_keyboard: true });
 }
 async function sendWelcome(chatId) {
-  const caption = `Welcome to VibePhoto! ✨\n\n*CREATE IMAGES RIGHT HERE IN THIS CHAT.*\nNo need to open the Studio or press a button — just type a description and send it.\n\n🎨 *Create from text*\nTell me what you want to see. Example: “A cozy Christmas portrait of me by a fireplace, warm lights, cinematic photo.”\n\n📸 *Edit a photo*\nSend a photo, then write what to change. Or add your instructions as the photo caption. I’ll keep the person recognizable and make the requested edits.\n\n🔁 *Edit your result*\nAfter I send an image, describe the next change and I’ll edit that image. To start a completely new image, tap *New creation*.\n\n🌐 *VibePhoto Studio*\nOptional: open Studio to browse ready-made templates and keep one gallery shared with this chat.\n\nReady? Send a description or a photo!`;
+  const caption = `Welcome to VibePhoto! ✨
+
+*CHOOSE HOW YOU WANT TO CREATE*
+
+💬 *1. Right here in the Telegram chat*
+• *Create a new image:* type what you want to see and send the message.
+• *Edit a photo:* send a photo with your instructions in the caption, or send the photo first and instructions in the next message.
+• *Refine:* after I send the result, describe the next change. Tap *New creation* before starting a completely new image.
+
+🎨 *2. In VibePhoto Studio*
+Open Studio using the button below or the Telegram Menu button. Browse ready-made templates, choose a style, upload your photo, and generate step by step.
+
+Your creations are saved in *My Creations*. When your Telegram account is connected, your chat and Studio creations can be found in the shared gallery.`;
   const keyboard = { inline_keyboard: [
     [{ text: '✨ New creation', callback_data: 'create' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
@@ -320,7 +332,7 @@ async function handleCallback(query) {
   if (data === 'home') return sendWelcome(chatId);
   if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ Ready for a new image!\n\nType a description and send it to create an image from scratch, or send a photo with instructions to edit it. Your previous image will not be used.'); }
   if (data === 'edit_current') { const session = getSession(String(query.from?.id || chatId)); if (!session.lastImage) return sendText(chatId, 'Send me a photo first, then describe what you want to change.'); session.mode = 'edit'; session.pendingImage = null; return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.'); }
-  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n🎨 *Create a new image:* type what you want to see and send the message. You can do this right here — no Studio needed. If you were editing a previous image, tap “New creation” first.\n📸 *Edit a photo:* send a photo with instructions in its caption, or send the photo first and your instructions in the next message.\n🔁 *Refine a result:* after I send an image, simply describe the next change. I’ll edit the latest image.\n🆕 *Start fresh:* tap “New creation” to forget the current image and start from scratch.\n🖼 *My Creations:* view your saved images.\n🌐 *Studio:* browse ready-made templates and use one shared gallery with this chat.', BOT_ACTIONS_KEYBOARD);
+  if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n💬 *1. In the Telegram chat*\n• Create: type a description and send it.\n• Edit: send a photo with instructions in its caption, or send the photo first and instructions next.\n• Refine: after a result, describe the next change. Tap “New creation” before starting a separate image.\n\n🎨 *2. In VibePhoto Studio*\nOpen Studio from the button below the welcome message or the Telegram Menu. Browse ready-made templates, choose a look, upload a photo, and generate step by step.\n\n🖼 *My Creations* shows your saved images. With your Telegram account connected, chat and Studio creations are available in the shared gallery.', BOT_ACTIONS_KEYBOARD);
   if (data === 'reset_current') {
     sessions.set(String(query.from?.id || chatId), { mode: 'create', pendingImage: null, lastImage: null, busy: false });
     return sendText(chatId, '🧹 Current photo cleared. Send a new prompt or upload another photo.', BOT_ACTIONS_KEYBOARD);
