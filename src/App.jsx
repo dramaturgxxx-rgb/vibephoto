@@ -44,6 +44,7 @@ const CREATIONS_STORAGE_KEY = 'vibephoto-creations';
 const CLIENT_ID_KEY = 'vibephoto-client-id';
 const PENDING_GENERATION_KEY = 'vibephoto-pending-generation';
 const TELEGRAM_SESSION_KEY = 'vibephoto-telegram-session';
+const TELEGRAM_USER_ID_KEY = 'vibephoto-telegram-user-id';
 // Use the public BotHost API in production; keep relative /api requests for local Vite proxy.
 const API_BASE_URL = import.meta.env.PROD ? 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech' : '';
 function getClientId() { try { let id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = crypto.randomUUID(); localStorage.setItem(CLIENT_ID_KEY, id); } return id; } catch { return crypto.randomUUID(); } }
@@ -104,7 +105,15 @@ function App() {
           });
           const payload = await response.json().catch(() => ({}));
           if (!response.ok || !payload.token) throw new Error(payload.error || 'Telegram sign-in failed.');
-          try { localStorage.setItem(TELEGRAM_SESSION_KEY, payload.token); } catch {}
+          try {
+            const previousUserId = localStorage.getItem(TELEGRAM_USER_ID_KEY) || '';
+            const currentUserId = String(payload.user?.id || '');
+            if (previousUserId && currentUserId && previousUserId !== currentUserId) {
+              setCreations((previous) => previous.filter((item) => !item.accountSynced));
+            }
+            if (currentUserId) localStorage.setItem(TELEGRAM_USER_ID_KEY, currentUserId);
+            localStorage.setItem(TELEGRAM_SESSION_KEY, payload.token);
+          } catch {}
           if (active) {
             setAuthToken(payload.token);
             setTelegramProfile(payload.user || null);
@@ -132,7 +141,7 @@ function App() {
             return;
           }
         } catch {}
-        try { localStorage.removeItem(TELEGRAM_SESSION_KEY); } catch {}
+        try { localStorage.removeItem(TELEGRAM_SESSION_KEY); localStorage.removeItem(TELEGRAM_USER_ID_KEY); } catch {}
       }
 
       if (active) {
@@ -436,7 +445,7 @@ function App() {
         <div className="profile-stats"><div><strong>{creations.length}</strong><span>{tx('Creations', 'Работы')}</span></div><div><strong>{tx('7 days', '7 дней')}</strong><span>{tx('Gallery storage', 'Хранение галереи')}</span></div></div>
         <p className="profile-note">{tx('Your website generations and images created in the Telegram bot are collected in My Creations.', 'Генерации на сайте и изображения, созданные в Telegram-боте, собраны в разделе «Мои работы».')}</p>
         <button className="create-button profile-gallery-button" onClick={() => setActiveTab('Creations')}><Images size={17} /> {tx('Open My Creations', 'Открыть мои работы')} <ChevronRight size={17} /></button>
-        <button className="profile-signout" onClick={() => { try { localStorage.removeItem(TELEGRAM_SESSION_KEY); } catch {} setAuthToken(''); setTelegramProfile(null); setAuthStatus('anonymous'); setCreations((previous) => previous.filter((item) => !item.accountSynced)); }}>{tx('Sign out on this device', 'Выйти на этом устройстве')}</button>
+        <button className="profile-signout" onClick={() => { try { localStorage.removeItem(TELEGRAM_SESSION_KEY); localStorage.removeItem(TELEGRAM_USER_ID_KEY); } catch {} setAuthToken(''); setTelegramProfile(null); setAuthStatus('anonymous'); setCreations((previous) => previous.filter((item) => !item.accountSynced)); }}>{tx('Sign out on this device', 'Выйти на этом устройстве')}</button>
       </section> : <section className="profile-card profile-guest">
         <div className="profile-avatar profile-avatar-placeholder"><User size={28} /></div>
         <h2>{tx('Connect your Telegram account', 'Подключи аккаунт Telegram')}</h2>
