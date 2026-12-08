@@ -27,6 +27,7 @@ const TG = `https://api.telegram.org/bot${TOKEN}`;
 const VIBEPHOTO_API_URL = String(process.env.VIBEPHOTO_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const POLZA = 'https://polza.ai/api/v1';
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const CREATIONS_FILE = path.join(rootDir, 'data', 'telegram-creations.json');
 const WELCOME_IMAGE = path.join(rootDir, 'public', 'templates', 'previews', '009-studio-glam.jpg');
@@ -215,6 +216,43 @@ async function syncCreationToStudio(userId, prompt, downloaded, sourceId, create
   return data;
 }
 
+async function syncSavedCreationsToStudio() {
+  const cutoff = Date.now() - CREATION_TTL_MS;
+  let synced = 0;
+  for (const [chatUserId, history] of Object.entries(creations)) {
+    for (const item of [...(Array.isArray(history) ? history : [])].reverse()) {
+      const createdAt = new Date(item.createdAt || 0).getTime();
+      if (!Number.isFinite(createdAt) || createdAt < cutoff) continue;
+
+      try {
+        let downloaded;
+        if (item.file) {
+          const absolutePath = path.resolve(rootDir, item.file);
+          if (!absolutePath.startsWith(rootDir + path.sep)) continue;
+          const bytes = await fs.readFile(absolutePath);
+          if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) continue;
+          const ext = path.extname(absolutePath).toLowerCase();
+          const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+          downloaded = { bytes, mime, ext: ext.slice(1) || 'jpg' };
+        } else if (item.url) {
+          downloaded = await downloadGeneratedImage(item.url);
+        } else {
+          continue;
+        }
+
+        const userId = String(item.userId || chatUserId);
+        const sourceId = String(item.file || item.url || `${chatUserId}:${createdAt}`);
+        await syncCreationToStudio(userId, item.prompt || 'Telegram creation', downloaded, sourceId, createdAt);
+        synced += 1;
+      } catch (error) {
+        console.warn('[gallery] could not import an older Telegram creation:', error.message);
+      }
+      await new Promise(resolve => setTimeout(resolve, 180));
+    }
+  }
+  console.info('[gallery] legacy Telegram gallery import finished', { checked: synced });
+}
+
 async function runPrompt(chatId, session, prompt, userId = chatId) {
   if (session.busy) return sendText(chatId, 'I’m still creating your previous image. Please wait a moment.');
   if (!prompt?.trim()) return sendText(chatId, 'Please describe the image you want, or tell me what to change in your photo.');
@@ -314,6 +352,7 @@ await tg('setMyCommands', { commands: [
   { command: 'reset', description: 'Clear the current image' },
   { command: 'help', description: 'How to use VibePhoto' }
 ]}).catch(error => console.warn('[telegram] Could not register bot commands:', error.message));
+void syncSavedCreationsToStudio();
 while (true) {
   try {
     const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message','callback_query'] }, 3);
