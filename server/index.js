@@ -29,7 +29,7 @@ const DEFAULT_MODEL = 'openai/gpt-image-2.5-flare';
 
 const MAX_BODY_BYTES = 45 * 1024 * 1024;
 const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+const TELEGRAM_BOT_TOKEN = String(process.env.VIBEPHOTO_LOGIN_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const PUBLIC_API_URL = String(process.env.PUBLIC_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const TELEGRAM_GALLERY_DIR = path.join(rootDir, 'data', 'telegram-gallery');
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -524,7 +524,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY), telegramAuthEnabled: Boolean(TELEGRAM_BOT_TOKEN) });
+    return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY), telegramAuthEnabled: Boolean(TELEGRAM_BOT_TOKEN), telegramAuthTokenSource: process.env.VIBEPHOTO_LOGIN_BOT_TOKEN ? 'custom' : (process.env.TELEGRAM_BOT_TOKEN ? 'system' : 'missing') });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/health/telegram-token') {
