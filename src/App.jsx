@@ -393,10 +393,41 @@ function App() {
   };
   const openCreation = (creation) => { setSelectedTemplate(creation.template); setGenerationResult(creation.image); setActiveTab('Result'); };
   const downloadResult = async () => {
-    console.info('[download] using VibePhoto API proxy handler');
+    console.info('[download] using Telegram-aware VibePhoto download handler');
     const imageUrl = generationResult || selectedTemplate?.image;
     if (!imageUrl) return;
     try {
+      const telegramWebApp = window.Telegram?.WebApp;
+      if (telegramWebApp && (typeof telegramWebApp.downloadFile === 'function' || typeof telegramWebApp.openLink === 'function')) {
+        const ticketResponse = await fetch(`${API_BASE_URL}/api/download-image-ticket`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+          },
+          body: JSON.stringify({ clientId, url: imageUrl }),
+          cache: 'no-store'
+        });
+        const ticketPayload = await ticketResponse.json().catch(() => ({}));
+        if (!ticketResponse.ok || !ticketPayload.url) {
+          throw new Error(ticketPayload.error || 'Could not prepare the image for download.');
+        }
+
+        if (typeof telegramWebApp.downloadFile === 'function') {
+          telegramWebApp.downloadFile({
+            url: ticketPayload.url,
+            file_name: ticketPayload.fileName
+          });
+          return;
+        }
+
+        // Older Telegram Web clients can open the same attachment URL
+        // in the system browser, where Content-Disposition starts a download.
+        telegramWebApp.openLink(ticketPayload.url);
+        return;
+      }
+
+      // Standard browser fallback for users opening VibePhoto outside Telegram.
       const params = new URLSearchParams({ clientId, url: imageUrl });
       const response = await fetch(`${API_BASE_URL}/api/download-image?${params.toString()}`, {
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
