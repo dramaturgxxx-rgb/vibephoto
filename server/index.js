@@ -38,6 +38,8 @@ const SESSION_SIGNING_KEY = TELEGRAM_BOT_TOKEN
   : null;
 const JOBS_FILE = path.join(rootDir, 'data', 'polza-jobs.json');
 const jobs = new Map();
+const DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000;
+const downloadTickets = new Map();
 let jobsWriteQueue = Promise.resolve();
 
 async function loadJobs() {
@@ -211,6 +213,53 @@ const json = (res, status, data) => {
   res.writeHead(status, headers);
   res.end(JSON.stringify(data));
 };
+
+async function sendImageAttachment(res, imageUrl, fileName) {
+  let source;
+  try {
+    source = new URL(imageUrl);
+  } catch {
+    return json(res, 400, { error: 'Некорректная ссылка на изображение.' });
+  }
+  if (source.protocol !== 'https:') {
+    return json(res, 400, { error: 'Разрешены только HTTPS-ссылки на изображения.' });
+  }
+
+  const imageResponse = await fetch(source.href, { redirect: 'follow' });
+  if (!imageResponse.ok) {
+    return json(res, 502, { error: `Не удалось получить изображение от провайдера (${imageResponse.status}).` });
+  }
+  const finalUrl = new URL(imageResponse.url || source.href);
+  if (finalUrl.protocol !== 'https:') {
+    return json(res, 502, { error: 'Провайдер вернул небезопасную ссылку.' });
+  }
+
+  const contentType = String(imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+  if (!contentType.startsWith('image/')) {
+    return json(res, 502, { error: 'Провайдер вернул файл, который не является изображением.' });
+  }
+  const declaredLength = Number(imageResponse.headers.get('content-length') || 0);
+  if (declaredLength > 30 * 1024 * 1024) {
+    return json(res, 413, { error: 'Изображение слишком большое для скачивания.' });
+  }
+  const bytes = Buffer.from(await imageResponse.arrayBuffer());
+  if (!bytes.length || bytes.length > 30 * 1024 * 1024) {
+    return json(res, 413, { error: 'Изображение пустое или превышает 30 МБ.' });
+  }
+
+  const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : contentType === 'image/jpeg' ? 'jpg' : 'img';
+  const safeFileName = /^[a-zA-Z0-9._-]+$/.test(String(fileName || '')) ? fileName : `vibephoto-${Date.now()}.${extension}`;
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': bytes.length,
+    'Content-Disposition': `attachment; filename="${safeFileName}"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Vary': 'Origin',
+    ...(res.__vibePhotoAllowedOrigin ? { 'Access-Control-Allow-Origin': res.__vibePhotoAllowedOrigin } : {})
+  });
+  return res.end(bytes);
+}
 
 async function readBody(req) {
   const chunks = [];
@@ -738,6 +787,70 @@ const server = http.createServer(async (req, res) => {
       return res.end(bytes);
     } catch {
       return json(res, 404, { error: 'Изображение не найдено.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/download-image-ticket') {
+    try {
+      const body = await readBody(req);
+      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const telegramUser = getTelegramSession(req);
+      if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
+
+      const requestedClientId = String(body.clientId || '');
+      const clientId = telegramUser ? `telegram:${telegramUser.id}` : requestedClientId;
+      if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(clientId)) {
+        return json(res, 400, { error: 'Некорректный идентификатор галереи.' });
+      }
+
+      const imageUrl = String(body.url || '');
+      const ownedCreation = [...jobs.values()].find((job) =>
+        job.clientId === clientId &&
+        job.status === 'completed' &&
+        job.imageUrl === imageUrl
+      );
+      if (!ownedCreation) return json(res, 404, { error: 'Готовое изображение не найдено в вашей галерее.' });
+
+      let extension = 'jpg';
+      try {
+        const sourceExtension = path.extname(new URL(imageUrl).pathname).toLowerCase().replace('.', '');
+        if (['jpg', 'jpeg', 'png', 'webp'].includes(sourceExtension)) extension = sourceExtension === 'jpeg' ? 'jpg' : sourceExtension;
+      } catch {
+        return json(res, 400, { error: 'Некорректная ссылка на изображение.' });
+      }
+
+      const now = Date.now();
+      for (const [ticketId, ticket] of downloadTickets) {
+        if (ticket.expiresAt <= now) downloadTickets.delete(ticketId);
+      }
+      const ticketId = randomUUID();
+      const fileName = `vibephoto-${now}.${extension}`;
+      downloadTickets.set(ticketId, { imageUrl, fileName, expiresAt: now + DOWNLOAD_TICKET_TTL_MS });
+      return json(res, 200, {
+        url: `${PUBLIC_API_URL}/api/download-image-ticket/${ticketId}`,
+        fileName
+      });
+    } catch (error) {
+      console.error('[download] could not create download ticket:', error.message);
+      return json(res, 500, { error: 'Не удалось подготовить скачивание. Попробуй ещё раз.' });
+    }
+  }
+
+  const downloadTicketMatch = url.pathname.match(/^\\/api\\/download-image-ticket\\/([a-f0-9-]{36})$/i);
+  if (req.method === 'GET' && downloadTicketMatch) {
+    // Telegram's native Mini App downloader requests the file without the
+    // app's Authorization header. This unguessable ticket is valid for 5 minutes.
+    res.__vibePhotoAllowedOrigin = 'https://web.telegram.org';
+    const ticket = downloadTickets.get(downloadTicketMatch[1]);
+    if (!ticket || ticket.expiresAt <= Date.now()) {
+      if (ticket) downloadTickets.delete(downloadTicketMatch[1]);
+      return json(res, 404, { error: 'Ссылка на скачивание истекла. Нажми «Скачать» ещё раз.' });
+    }
+    try {
+      return await sendImageAttachment(res, ticket.imageUrl, ticket.fileName);
+    } catch (error) {
+      console.error('[download] ticket image proxy failed:', error.message);
+      return json(res, 502, { error: 'Не удалось подготовить изображение для скачивания. Попробуй ещё раз.' });
     }
   }
 
