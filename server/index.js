@@ -741,6 +741,66 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/download-image') {
+    try {
+      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const telegramUser = getTelegramSession(req);
+      if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
+
+      const requestedClientId = String(url.searchParams.get('clientId') || '');
+      const clientId = telegramUser ? `telegram:${telegramUser.id}` : requestedClientId;
+      if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(clientId)) {
+        return json(res, 400, { error: 'Некорректный идентификатор галереи.' });
+      }
+
+      const imageUrl = String(url.searchParams.get('url') || '');
+      const ownedCreation = [...jobs.values()].find((job) =>
+        job.clientId === clientId &&
+        job.status === 'completed' &&
+        job.imageUrl === imageUrl
+      );
+      if (!ownedCreation) return json(res, 404, { error: 'Готовое изображение не найдено в вашей галерее.' });
+
+      let source;
+      try {
+        source = new URL(imageUrl);
+      } catch {
+        return json(res, 400, { error: 'Некорректная ссылка на изображение.' });
+      }
+      if (source.protocol !== 'https:') return json(res, 400, { error: 'Разрешены только HTTPS-ссылки на изображения.' });
+
+      const imageResponse = await fetch(source.href, { redirect: 'follow' });
+      if (!imageResponse.ok) {
+        return json(res, 502, { error: `Не удалось получить изображение от провайдера (${imageResponse.status}).` });
+      }
+      const finalUrl = new URL(imageResponse.url || source.href);
+      if (finalUrl.protocol !== 'https:') return json(res, 502, { error: 'Провайдер вернул небезопасную ссылку.' });
+
+      const contentType = String(imageResponse.headers.get('content-type') || '').split(';')[0].toLowerCase();
+      if (!contentType.startsWith('image/')) return json(res, 502, { error: 'Провайдер вернул файл, который не является изображением.' });
+
+      const declaredLength = Number(imageResponse.headers.get('content-length') || 0);
+      if (declaredLength > 30 * 1024 * 1024) return json(res, 413, { error: 'Изображение слишком большое для скачивания.' });
+      const bytes = Buffer.from(await imageResponse.arrayBuffer());
+      if (!bytes.length || bytes.length > 30 * 1024 * 1024) return json(res, 413, { error: 'Изображение пустое или превышает 30 МБ.' });
+
+      const extension = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : contentType === 'image/jpeg' ? 'jpg' : 'img';
+      res.writeHead(200, {
+        'Content-Type': contentType,
+        'Content-Length': bytes.length,
+        'Content-Disposition': `attachment; filename="vibephoto-${Date.now()}.${extension}"`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Vary': 'Origin',
+        ...(res.__vibePhotoAllowedOrigin ? { 'Access-Control-Allow-Origin': res.__vibePhotoAllowedOrigin } : {})
+      });
+      return res.end(bytes);
+    } catch (error) {
+      console.error('[download] image proxy failed:', error.message);
+      return json(res, 502, { error: 'Не удалось подготовить изображение для скачивания. Попробуй ещё раз.' });
+    }
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/creations') {
     const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
     const telegramUser = getTelegramSession(req);
