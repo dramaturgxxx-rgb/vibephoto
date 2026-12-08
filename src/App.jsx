@@ -43,6 +43,7 @@ const COUPLE_TEMPLATE_IDS = new Set([
 const CREATIONS_STORAGE_KEY = 'vibephoto-creations';
 const CLIENT_ID_KEY = 'vibephoto-client-id';
 const PENDING_GENERATION_KEY = 'vibephoto-pending-generation';
+const TELEGRAM_SESSION_KEY = 'vibephoto-telegram-session';
 // Use the public BotHost API in production; keep relative /api requests for local Vite proxy.
 const API_BASE_URL = import.meta.env.PROD ? 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech' : '';
 function getClientId() { try { let id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = crypto.randomUUID(); localStorage.setItem(CLIENT_ID_KEY, id); } return id; } catch { return crypto.randomUUID(); } }
@@ -76,7 +77,74 @@ function mergeUniqueCreations(...groups) {
 
 function App() {
   const [clientId] = useState(() => getClientId());
+  const [authToken, setAuthToken] = useState(() => { try { return localStorage.getItem(TELEGRAM_SESSION_KEY) || ''; } catch { return ''; } });
+  const [telegramProfile, setTelegramProfile] = useState(null);
+  const [authStatus, setAuthStatus] = useState('loading');
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
+  useEffect(() => {
+    let active = true;
+    const telegram = window.Telegram?.WebApp;
+    try {
+      telegram?.ready?.();
+      telegram?.expand?.();
+    } catch {}
+
+    const savedToken = (() => {
+      try { return localStorage.getItem(TELEGRAM_SESSION_KEY) || ''; } catch { return ''; }
+    })();
+    const initData = String(telegram?.initData || '');
+
+    const authenticate = async () => {
+      if (initData) {
+        try {
+          const response = await fetch(`${API_BASE_URL}/api/auth/telegram`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ initData, clientId })
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || !payload.token) throw new Error(payload.error || 'Telegram sign-in failed.');
+          try { localStorage.setItem(TELEGRAM_SESSION_KEY, payload.token); } catch {}
+          if (active) {
+            setAuthToken(payload.token);
+            setTelegramProfile(payload.user || null);
+            setAuthStatus('authenticated');
+          }
+          return;
+        } catch (error) {
+          console.warn('[auth] Telegram sign-in could not be refreshed:', error.message);
+        }
+      }
+
+      if (savedToken) {
+        try {
+          const response = await fetch(`${API_BASE_URL}/api/me`, {
+            headers: { Authorization: `Bearer ${savedToken}` },
+            cache: 'no-store'
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (response.ok && payload.user) {
+            if (active) {
+              setAuthToken(savedToken);
+              setTelegramProfile(payload.user);
+              setAuthStatus('authenticated');
+            }
+            return;
+          }
+        } catch {}
+        try { localStorage.removeItem(TELEGRAM_SESSION_KEY); } catch {}
+      }
+
+      if (active) {
+        setAuthToken('');
+        setTelegramProfile(null);
+        setAuthStatus('anonymous');
+      }
+    };
+
+    authenticate();
+    return () => { active = false; };
+  }, [clientId]);
   useEffect(() => { try { localStorage.setItem('vibephoto-language', language); } catch {} }, [language]);
   const tx = (en, ru) => language === 'ru' ? ru : en;
   const categoryLabel = (category) => {
@@ -111,14 +179,26 @@ function App() {
   useEffect(() => {
     let active = true;
     const syncServerCreations = async () => {
+      if (authStatus === 'loading') return;
       try {
-        const response = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+        const response = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+          cache: 'no-store'
+        });
         if (!response.ok) return;
         const payload = await response.json();
         if (!active || !Array.isArray(payload.creations)) return;
         const restored = payload.creations.filter((item) => item.status === 'completed' && item.imageUrl && item.template).map((item) => ({
           id: item.id, createdAt: item.createdAt, image: item.imageUrl,
-          template: templates.find((template) => template.id === item.template.id) || { id: item.template.id, title: item.template.title, titleRu: item.template.title },
+          template: templates.find((template) => template.id === item.template.id) || {
+            id: item.template.id,
+            title: item.template.title || (language === 'ru' ? 'Работа из Telegram' : 'Telegram creation'),
+            titleRu: language === 'ru' ? (item.template.titleRu || 'Работа из Telegram') : (item.template.title || 'Telegram creation'),
+            category: 'For You',
+            image: item.imageUrl,
+            description: item.prompt || '',
+            descriptionRu: item.prompt || ''
+          },
           date: new Date(item.createdAt).toLocaleDateString(language === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
         }));
         if (restored.length) setCreations((previous) => mergeUniqueCreations(restored, previous));
@@ -163,7 +243,7 @@ function App() {
     syncServerCreations();
     const syncId = window.setInterval(syncServerCreations, 5000);
     return () => { active = false; window.clearInterval(syncId); };
-  }, [clientId, language]);
+  }, [clientId, language, authToken, authStatus]);
   useEffect(() => {
     const removeExpiredCreations = () => {
       setCreations((previous) => previous.filter((item) => isCreationStillAvailable(item)));
@@ -206,7 +286,10 @@ function App() {
     try {
       const response = await fetch(`${API_BASE_URL}/api/generate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
+        },
         body: JSON.stringify({ clientId, templateId: selectedTemplate.id, imageDataUrl: uploadedPhoto.preview, imageDataUrl2: isCoupleTemplate ? uploadedPhoto2?.preview : undefined, aspectRatio: orientation, language })
       });
       const payload = await response.json().catch(() => ({}));
@@ -219,7 +302,10 @@ function App() {
         const deadline = Date.now() + 15 * 60 * 1000;
         while (Date.now() < deadline && !imageUrl) {
           await new Promise((resolve) => window.setTimeout(resolve, 4000));
-          const statusResponse = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, { cache: 'no-store' });
+          const statusResponse = await fetch(`${API_BASE_URL}/api/creations?clientId=${encodeURIComponent(clientId)}`, {
+            headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+            cache: 'no-store'
+          });
           if (!statusResponse.ok) {
             throw new Error(tx('Could not check the generation status. Please retry in a moment.', 'Не удалось проверить статус генерации. Попробуй ещё раз чуть позже.'));
           }
