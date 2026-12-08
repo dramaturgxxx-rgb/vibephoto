@@ -119,7 +119,7 @@ function verifyTelegramInitData(initData) {
     .filter(([key]) => key !== 'hash')
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => `${key}=${value}`)
-    .join('\\n');
+    .join('\n');
 
   const secretKey = createHmac('sha256', 'WebAppData').update(TELEGRAM_BOT_TOKEN).digest();
   const calculatedHash = createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
@@ -127,7 +127,7 @@ function verifyTelegramInitData(initData) {
 
   try {
     const user = JSON.parse(params.get('user') || 'null');
-    if (!user || !/^\\d+$/.test(String(user.id || ''))) return null;
+    if (!user || !/^\d+$/.test(String(user.id || ''))) return null;
     return {
       id: String(user.id),
       firstName: String(user.first_name || ''),
@@ -154,7 +154,7 @@ function issueTelegramSession(user) {
 function getTelegramSession(req) {
   if (!SESSION_SIGNING_KEY) return null;
   const authorization = String(req.headers.authorization || '');
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const [encoded, suppliedSignature, extra] = match[1].split('.');
   if (!encoded || !suppliedSignature || extra) return null;
@@ -162,7 +162,7 @@ function getTelegramSession(req) {
   if (!constantTimeEqual(expectedSignature, suppliedSignature)) return null;
   try {
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
-    if (!/^\\d+$/.test(String(payload.sub || payload.id || '')) || Number(payload.exp) <= Math.floor(Date.now() / 1000)) return null;
+    if (!/^\d+$/.test(String(payload.sub || payload.id || '')) || Number(payload.exp) <= Math.floor(Date.now() / 1000)) return null;
     return {
       id: String(payload.sub || payload.id),
       firstName: String(payload.firstName || ''),
@@ -585,7 +585,7 @@ const server = http.createServer(async (req, res) => {
       const mimeType = String(body.mimeType || '').toLowerCase();
       const imageBase64 = String(body.imageBase64 || '');
       const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/jpeg' ? 'jpg' : '';
-      if (!/^\\d+$/.test(userId) || !extension || !imageBase64 || !/^[a-z0-9+/=]+$/i.test(imageBase64)) {
+      if (!/^\d+$/.test(userId) || !extension || !imageBase64 || !/^[a-z0-9+/=]+$/i.test(imageBase64)) {
         return json(res, 400, { error: 'Invalid Telegram creation payload.' });
       }
       const imageBytes = Buffer.from(imageBase64, 'base64');
@@ -618,7 +618,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  const telegramImageMatch = url.pathname.match(/^\\/api\\/telegram-images\\/([a-f0-9-]+\\.(?:jpg|png|webp))$/i);
+  const telegramImageMatch = url.pathname.match(/^\/api\/telegram-images\/([a-f0-9-]+\.(?:jpg|png|webp))$/i);
   if (req.method === 'GET' && telegramImageMatch) {
     try {
       const fileName = telegramImageMatch[1];
@@ -633,7 +633,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET' && url.pathname === '/api/creations') {
-    const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+    const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
     const telegramUser = getTelegramSession(req);
     if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
     const requestedClientId = String(url.searchParams.get('clientId') || '');
@@ -646,7 +646,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/generate') {
     try {
       const body = await readBody(req);
-      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
       const telegramUser = getTelegramSession(req);
       if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
       const clientId = telegramUser ? `telegram:${telegramUser.id}` : String(body.clientId || '');
