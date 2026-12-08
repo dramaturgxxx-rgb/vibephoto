@@ -20,9 +20,9 @@ loadEnv();
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
-const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || '';
+const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
-const STUDIO_REPLY_KEYBOARD = { keyboard: [[{ text: STUDIO_BUTTON }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Describe an image or send a photo' };
+const STUDIO_REPLY_KEYBOARD = { keyboard: [[{ text: STUDIO_BUTTON, web_app: { url: STUDIO_URL } }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Open VibePhoto Studio' };
 const TG = `https://api.telegram.org/bot${TOKEN}`;
 const POLZA = 'https://polza.ai/api/v1';
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -71,8 +71,7 @@ async function sendText(chatId, text, reply_markup) {
   return tg('sendMessage', { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
 }
 async function sendStudioPlaceholder(chatId) {
-  if (STUDIO_URL) return tg('sendMessage', { chat_id: chatId, text: '✨ Explore curated photoshoots, beautiful ready-made styles and creative templates in VibePhoto Studio.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', url: STUDIO_URL }]] } });
-  return sendText(chatId, '✨ VibePhoto Studio is coming soon!\n\nYou can already create any image or edit your own photos right here in this chat.');
+  return tg('sendMessage', { chat_id: chatId, text: '✨ Open VibePhoto Studio right here in Telegram.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', web_app: { url: STUDIO_URL } }]] } });
 }
 async function sendStudioKeyboard(chatId) {
   return sendText(chatId, 'VibePhoto Studio is always available here:', STUDIO_REPLY_KEYBOARD);
