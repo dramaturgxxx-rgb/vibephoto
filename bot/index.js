@@ -194,7 +194,7 @@ async function sendStoredCreation(chatId, item) {
   const { bytes, mime, ext } = await downloadGeneratedImage(item.url);
   return sendPhotoBytes(chatId, bytes, mime, `vibephoto.${ext}`, `✨ ${item.prompt || 'VibePhoto'} · ${new Date(item.createdAt).toLocaleDateString('en-GB')}`);
 }
-async function syncCreationToStudio(userId, prompt, downloaded) {
+async function syncCreationToStudio(userId, prompt, downloaded, sourceId, createdAt) {
   const response = await fetchStage('studio gallery sync', `${VIBEPHOTO_API_URL}/api/telegram/creations`, {
     method: 'POST',
     headers: {
@@ -206,7 +206,8 @@ async function syncCreationToStudio(userId, prompt, downloaded) {
       prompt: String(prompt || '').slice(0, 500),
       mimeType: downloaded.mime,
       imageBase64: downloaded.bytes.toString('base64'),
-      createdAt: Date.now()
+      sourceId: String(sourceId || ''),
+      createdAt: Number(createdAt) || Date.now()
     })
   }, 1);
   const data = await response.json().catch(() => ({}));
@@ -230,14 +231,15 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
     const history = creations[String(chatId)] || [];
     const creationDir = path.join(rootDir, 'data', 'telegram-creations', String(chatId));
     await fs.mkdir(creationDir, { recursive: true });
-    const filename = `${Date.now()}.${downloaded.ext}`;
+    const createdAt = Date.now();
+    const filename = `${createdAt}.${downloaded.ext}`;
     const relativeFile = path.join('data', 'telegram-creations', String(chatId), filename);
     await fs.writeFile(path.join(rootDir, relativeFile), downloaded.bytes);
-    history.unshift({ file: relativeFile, prompt: prompt.trim().slice(0, 180), createdAt: new Date().toISOString() });
+    history.unshift({ file: relativeFile, userId: String(userId), prompt: prompt.trim().slice(0, 180), createdAt: new Date(createdAt).toISOString() });
     creations[String(chatId)] = history.slice(0, 20);
     await saveCreations();
     try {
-      await syncCreationToStudio(userId, prompt.trim(), downloaded);
+      await syncCreationToStudio(userId, prompt.trim(), downloaded, relativeFile, createdAt);
       console.info('[gallery] synced creation to VibePhoto Studio', { userId: String(userId) });
     } catch (syncError) {
       console.warn('[gallery] could not sync creation to Studio; bot history is still saved:', syncError.message);
