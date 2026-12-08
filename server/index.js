@@ -508,7 +508,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY) });
+    return json(res, 200, { ok: true, provider: 'Polza AI', configured: Boolean(process.env.POLZA_API_KEY), telegramAuthEnabled: Boolean(TELEGRAM_BOT_TOKEN) });
   }
 
   if (req.method === 'GET' && url.pathname === '/api/health/provider') {
