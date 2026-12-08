@@ -585,8 +585,13 @@ const server = http.createServer(async (req, res) => {
       const mimeType = String(body.mimeType || '').toLowerCase();
       const imageBase64 = String(body.imageBase64 || '');
       const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : mimeType === 'image/jpeg' ? 'jpg' : '';
+      const sourceId = String(body.sourceId || '').slice(0, 256);
       if (!/^\d+$/.test(userId) || !extension || !imageBase64 || !/^[a-z0-9+/=]+$/i.test(imageBase64)) {
         return json(res, 400, { error: 'Invalid Telegram creation payload.' });
+      }
+      if (sourceId) {
+        const existing = [...jobs.values()].find((job) => job.clientId === `telegram:${userId}` && job.sourceId === sourceId);
+        if (existing) return json(res, 200, { ok: true, id: existing.id, duplicate: true });
       }
       const imageBytes = Buffer.from(imageBase64, 'base64');
       if (!imageBytes.length || imageBytes.length > 15 * 1024 * 1024) return json(res, 413, { error: 'Image must be no larger than 15 MB.' });
@@ -606,6 +611,7 @@ const server = http.createServer(async (req, res) => {
         template: { id: 'telegram-creation', title: 'Telegram creation' },
         prompt: String(body.prompt || '').slice(0, 500),
         source: 'telegram',
+        sourceId,
         imageFile: fileName
       };
       jobs.set(record.id, record);
