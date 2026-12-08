@@ -743,7 +743,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'GET' && url.pathname === '/api/download-image') {
     try {
-      const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+      const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
       const telegramUser = getTelegramSession(req);
       if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
 
