@@ -22,7 +22,7 @@ const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
 const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
-const STUDIO_REPLY_KEYBOARD = { keyboard: [[{ text: STUDIO_BUTTON, web_app: { url: STUDIO_URL } }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Open VibePhoto Studio' };
+const STUDIO_MENU_BUTTON = { type: 'web_app', text: 'VibePhoto Studio', web_app: { url: STUDIO_URL } };
 const TG = `https://api.telegram.org/bot${TOKEN}`;
 const VIBEPHOTO_API_URL = String(process.env.VIBEPHOTO_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const POLZA = 'https://polza.ai/api/v1';
@@ -76,10 +76,10 @@ async function sendStudioPlaceholder(chatId) {
   return tg('sendMessage', { chat_id: chatId, text: '✨ Open VibePhoto Studio right here in Telegram.', reply_markup: { inline_keyboard: [[{ text: 'Open VibePhoto Studio', web_app: { url: STUDIO_URL } }]] } });
 }
 async function sendStudioKeyboard(chatId) {
-  return sendText(chatId, 'VibePhoto Studio is always available here:', STUDIO_REPLY_KEYBOARD);
+  return sendText(chatId, '🔐 To sign in and sync your gallery, open VibePhoto Studio using the button under the welcome message or the Telegram Menu button beside the message field.', { remove_keyboard: true });
 }
 async function sendWelcome(chatId) {
-  const caption = `Welcome to VibePhoto! ✨\n\nCreate any image just by describing it.\n\n🎨 *Create from text:* write what you want to see.\n📸 *Edit your photo:* send a photo, then describe what to change.\n\nYou can change the background, clothes, hairstyle, lighting, mood or style. Be as detailed as you like — your imagination is the only limit.\n\nReady? Just send a prompt or a photo!`;
+  const caption = `Welcome to VibePhoto! ✨\n\nTo sign in and keep one shared gallery, open VibePhoto Studio using the button below or the Menu button beside the message field.\n\nCreate any image just by describing it.\n\n🎨 *Create from text:* write what you want to see.\n📸 *Edit your photo:* send a photo, then describe what to change.\n\nYou can change the background, clothes, hairstyle, lighting, mood or style. Be as detailed as you like — your imagination is the only limit.\n\nReady? Just send a prompt or a photo!`;
   const keyboard = { inline_keyboard: [
     [{ text: '✨ Create an image', callback_data: 'create' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
@@ -346,6 +346,7 @@ async function handleUpdate(update) {
 }
 
 console.log(`[telegram] Starting VibePhoto chat bot with model ${MODEL}`);
+await tg('setChatMenuButton', { menu_button: STUDIO_MENU_BUTTON }).then(() => console.info('[telegram] VibePhoto Studio menu button configured')).catch(error => console.warn('[telegram] Could not configure Studio menu button:', error.message));
 await tg('setMyCommands', { commands: [
   { command: 'new', description: 'Start a completely new creation' },
   { command: 'edit', description: 'Edit the latest image' },
