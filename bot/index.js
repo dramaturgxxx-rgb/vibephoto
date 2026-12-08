@@ -24,6 +24,7 @@ const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramat
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
 const STUDIO_REPLY_KEYBOARD = { keyboard: [[{ text: STUDIO_BUTTON, web_app: { url: STUDIO_URL } }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: 'Open VibePhoto Studio' };
 const TG = `https://api.telegram.org/bot${TOKEN}`;
+const VIBEPHOTO_API_URL = String(process.env.VIBEPHOTO_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\\/+$/, '');
 const POLZA = 'https://polza.ai/api/v1';
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const sessions = new Map();
@@ -193,7 +194,27 @@ async function sendStoredCreation(chatId, item) {
   const { bytes, mime, ext } = await downloadGeneratedImage(item.url);
   return sendPhotoBytes(chatId, bytes, mime, `vibephoto.${ext}`, `✨ ${item.prompt || 'VibePhoto'} · ${new Date(item.createdAt).toLocaleDateString('en-GB')}`);
 }
-async function runPrompt(chatId, session, prompt) {
+async function syncCreationToStudio(userId, prompt, downloaded) {
+  const response = await fetchStage('studio gallery sync', `${VIBEPHOTO_API_URL}/api/telegram/creations`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      userId: String(userId),
+      prompt: String(prompt || '').slice(0, 500),
+      mimeType: downloaded.mime,
+      imageBase64: downloaded.bytes.toString('base64'),
+      createdAt: Date.now()
+    })
+  }, 1);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.error || `Studio API returned ${response.status}`);
+  return data;
+}
+
+async function runPrompt(chatId, session, prompt, userId = chatId) {
   if (session.busy) return sendText(chatId, 'I’m still creating your previous image. Please wait a moment.');
   if (!prompt?.trim()) return sendText(chatId, 'Please describe the image you want, or tell me what to change in your photo.');
   session.busy = true;
@@ -215,6 +236,12 @@ async function runPrompt(chatId, session, prompt) {
     history.unshift({ file: relativeFile, prompt: prompt.trim().slice(0, 180), createdAt: new Date().toISOString() });
     creations[String(chatId)] = history.slice(0, 20);
     await saveCreations();
+    try {
+      await syncCreationToStudio(userId, prompt.trim(), downloaded);
+      console.info('[gallery] synced creation to VibePhoto Studio', { userId: String(userId) });
+    } catch (syncError) {
+      console.warn('[gallery] could not sync creation to Studio; bot history is still saved:', syncError.message);
+    }
     await sendText(chatId, 'Want to refine it? Just describe the next change. Or send a new prompt to start from scratch.');
   } catch (error) {
     console.error('[telegram] generation workflow failed:', errorDetails(error));
@@ -234,7 +261,7 @@ async function handlePhoto(message) {
     session.pendingImage = data;
     session.lastImage = null;
     session.mode = 'edit';
-    if (caption) return runPrompt(chatId, session, caption);
+    if (caption) return runPrompt(chatId, session, caption, String(message.from?.id || chatId));
     await sendText(chatId, '📸 Got your photo! Now tell me what you’d like to change.\n\nFor example: “Put me in a Paris street café at golden hour, wearing an elegant beige coat. Keep my face natural and recognizable.”');
   } catch (error) { await sendText(chatId, error.message); }
 }
@@ -273,7 +300,7 @@ async function handleUpdate(update) {
   if (message.photo?.length) return handlePhoto(message);
   if (text.trim()) {
     const session = getSession(userId);
-    return runPrompt(chatId, session, text);
+    return runPrompt(chatId, session, text, userId);
   }
   if (message.document) return sendText(chatId, 'Please send the image as a photo, or describe what you want to create.');
 }
