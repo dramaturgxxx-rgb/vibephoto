@@ -260,7 +260,9 @@ function makePrompt(template, language, isCouple = false, aspectRatio = '3:4') {
   // their supplied style-guide image. Keep the lettering inside the generated image.
   const sceneReplacementInstruction = template.id === 'tpl-050'
     ? 'ICE CREAM TROUBLE — STRICT SUBJECT REPLACEMENT: the preview shows ONE solo person, a curly-haired man in a dark jacket and red bandana, holding and licking a melting pink ice-cream cone. Replace that man completely with the ONE person from uploaded reference image 1. If the uploaded person is a woman, the final subject must be that same woman, not a man. She must occupy the original man’s exact position and perform the same ice-cream action, with the same jacket/bandana styling, cone, market background, camera framing and playful expression adapted naturally to her face. The original male model must disappear completely. Do NOT place the uploaded woman beside, in front of, behind, or next to the original man. Do NOT create a couple, companion, second face, or any other human. Final result: one person only, replacing the preview model.'
-    : '';
+    : template.id === 'tpl-054'
+      ? 'OFFICE CHAOS — STRICT IDENTITY REPLACEMENT: template reference image 2 shows one fictional woman taking a close-up office selfie on the LEFT and one raccoon coworker wearing a headset and tie on the RIGHT. Completely replace ONLY the woman’s face and personal identity with the person from uploaded reference image 1. The final woman must be recognizably the uploaded person, not the woman in the preview. Keep the same selfie angle, head position, expression direction, office outfit, laptop, office background, desk and “Team Work” mug. Keep the same raccoon as a raccoon, in its headset and tie, at the computer; do not turn it into a person or remove it. Exactly one human (the uploaded person) and the same one raccoon must remain. The template preview is a scene guide only: never return the untouched preview or copy its woman’s face. If the uploaded person is male, the final human subject must be that same man.'
+      : '';
 
   const signatureDesignInstruction = template.id === 'tpl-001'
     ? 'VOGUE COVER — REQUIRED COVER DESIGN: reproduce a genuine premium fashion-magazine FRONT COVER, not a plain fashion portrait. The exact word “VOGUE” must appear as large, correctly spelled, elegant high-contrast serif masthead lettering across the TOP of the image, in the same prominent position and scale as the style guide. Keep the person in front of/overlapping the lower part of the masthead where the guide shows this. Recreate the cover layout from the style guide: editorial cover lines arranged around the subject, small issue/date detail near the upper side, refined luxury typography, balanced margins. The visible masthead and cover lines must be rendered as part of the image itself. Do not omit, replace, misspell, crop, or obscure VOGUE. Do not turn this into an ordinary couple portrait or an image without magazine typography.'
@@ -398,6 +400,16 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
       console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
     }
 
+    const identityData = String(imageDataUrl || '').match(/^data:(image\\/[^;]+);base64,(.+)$/i);
+    const identityBytes = identityData ? Buffer.from(identityData[2], 'base64').length : 0;
+    console.info('[generation] reference images prepared', {
+      jobId: record.id,
+      templateId,
+      identityReference: identityData ? { mimeType: identityData[1], bytes: identityBytes } : 'missing',
+      templateReference: template.preview || null,
+      templatePreviewBytes: previewBytes?.length || 0,
+      referenceImageCount: referenceImages.length
+    });
     console.info('[generation] submitting Polza task in background', {
       jobId: record.id, templateId, isCouple, aspectRatio, referenceImageCount: referenceImages.length, model
     });
