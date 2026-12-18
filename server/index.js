@@ -31,6 +31,7 @@ const DEFAULT_MODEL = 'openai/gpt-image-2.5-flare';
 const MAX_BODY_BYTES = 45 * 1024 * 1024;
 const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const TELEGRAM_BOT_TOKEN = String(process.env.VIBEPHOTO_LOGIN_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const TELEGRAM_BOT_API_BASE = String(process.env.TELEGRAM_BOT_API_BASE || `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`).replace(/\/+$/, '');
 const PUBLIC_API_URL = String(process.env.PUBLIC_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const TELEGRAM_GALLERY_DIR = path.join(rootDir, 'data', 'telegram-gallery');
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -114,7 +115,7 @@ async function resumePolzaJob(record) {
 
 async function telegramBotApi(method, payload) {
   if (!TELEGRAM_BOT_TOKEN) throw new Error('Telegram bot token is not configured.');
-  const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
+  const response = await fetch(`${TELEGRAM_BOT_API_BASE}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -851,7 +852,7 @@ const server = http.createServer(async (req, res) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(`https://api.telegram.org/bot${token}/getMe`, { signal: controller.signal });
+      const response = await fetch(`${TELEGRAM_BOT_API_BASE}/getMe`, { signal: controller.signal });
       const payload = await response.json().catch(() => ({}));
       return json(res, 200, {
         configured: true,
