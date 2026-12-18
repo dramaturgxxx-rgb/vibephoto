@@ -492,6 +492,7 @@ async function handleUpdate(update) {
   if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
   if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
   if (text.startsWith('/terms')) return sendText(chatId, `VibePhoto Terms of Use / Условия использования:\n${STUDIO_URL}/terms.html`);
+  if (text.startsWith('/myid')) return sendText(chatId, `Your Telegram ID: ${userId}`);
   if (text.startsWith('/paysupport')) {
     if (!OWNER_TELEGRAM_ID || !/^\d+$/.test(OWNER_TELEGRAM_ID)) {
       return sendText(chatId, 'Payment support is not configured yet. Please try again later.');
