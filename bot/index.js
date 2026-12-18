@@ -25,13 +25,14 @@ const OWNER_TELEGRAM_ID = String(process.env.VIBEPHOTO_OWNER_TELEGRAM_ID || '').
 const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
 const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
-const STUDIO_BILLING_URL = `${STUDIO_URL}${STUDIO_URL.includes('?') ? '&' : '?'}openBilling=1`;
+const STUDIO_BILLING_URL = `${STUDIO_URL.replace(/\\/+$/, '')}/buy`;
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
 const STUDIO_MENU_BUTTON = { type: 'web_app', text: 'VibePhoto Studio', web_app: { url: STUDIO_URL } };
 const BOT_ACTIONS_KEYBOARD = {
   inline_keyboard: [
     [{ text: '✨ New creation', callback_data: 'new_creation' }, { text: '✏️ Edit latest', callback_data: 'edit_current' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 VibePhoto Studio', web_app: { url: STUDIO_URL } }],
+    [{ text: '💳 Balance & Buy Credits', web_app: { url: STUDIO_BILLING_URL } }],
     [{ text: '🧹 Reset photo', callback_data: 'reset_current' }]
   ]
 };
@@ -208,6 +209,7 @@ Your creations are saved in *My Creations*. When your Telegram account is connec
   const keyboard = { inline_keyboard: [
     [{ text: '✨ New creation', callback_data: 'create' }],
     [{ text: '🖼 My Creations', callback_data: 'works' }, { text: '🌐 Explore VibePhoto Studio', web_app: { url: STUDIO_URL } }],
+    [{ text: '💳 Balance & Buy Credits', web_app: { url: STUDIO_BILLING_URL } }],
     [{ text: '✏️ Edit latest', callback_data: 'edit_current' }, { text: '🧹 Reset photo', callback_data: 'reset_current' }],
     [{ text: '❔ How to use', callback_data: 'help' }]
   ] };
