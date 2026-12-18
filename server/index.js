@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { configureBilling, loadBilling, updateBilling, readBilling, isBillingOwner, getBillingAccount, makeBillingSnapshot } from './billing.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -40,6 +41,19 @@ const JOBS_FILE = path.join(rootDir, 'data', 'polza-jobs.json');
 const jobs = new Map();
 const DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000;
 const downloadTickets = new Map();
+const BILLING_FILE = path.join(rootDir, 'data', 'billing.json');
+configureBilling({
+  filePath: BILLING_FILE,
+  ownerIds: process.env.VIBEPHOTO_OWNER_TELEGRAM_ID || ''
+});
+
+const CREDIT_PACKAGES = [
+  { id: 'starter', name: 'Starter', credits: 5, stars: 50, description: '5 VibePhoto generations' },
+  { id: 'plus', name: 'Popular', credits: 15, stars: 120, description: '15 VibePhoto generations' },
+  { id: 'pro', name: 'Best value', credits: 40, stars: 280, description: '40 VibePhoto generations' }
+];
+const BILLING_ORDER_TTL_MS = 60 * 60 * 1000;
+
 let jobsWriteQueue = Promise.resolve();
 
 async function loadJobs() {
@@ -81,10 +95,10 @@ async function resumePolzaJob(record) {
       const status = getJobStatus(data);
       if (['completed', 'succeeded', 'success'].includes(status)) {
         const imageUrl = extractImageUrl(data);
-        if (imageUrl) { record.status = 'completed'; record.imageUrl = imageUrl; record.completedAt = Date.now(); await saveJobs(); return; }
+        if (imageUrl) { record.status = 'completed'; record.imageUrl = imageUrl; record.completedAt = Date.now(); await saveJobs(); await settleGenerationCredit(record.billingReservationId, true); return; }
       }
       if (['failed', 'cancelled', 'canceled'].includes(status)) {
-        record.status = 'failed'; record.error = data.error?.message || data.message || 'Polza не смогла завершить генерацию.'; await saveJobs(); return;
+        record.status = 'failed'; record.error = data.error?.message || data.message || 'Polza не смогла завершить генерацию.'; await saveJobs(); await settleGenerationCredit(record.billingReservationId, false); return;
       }
     } catch (error) {
       failures += 1;
@@ -92,7 +106,227 @@ async function resumePolzaJob(record) {
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(20000, 4000 + failures * 2000)));
   }
-  if (record.status === 'processing') { record.status = 'expired'; await saveJobs(); }
+  if (record.status === 'processing') { record.status = 'expired'; await saveJobs(); await settleGenerationCredit(record.billingReservationId, false); }
+}
+
+
+async function telegramBotApi(method, payload) {
+  if (!TELEGRAM_BOT_TOKEN) throw new Error('Telegram bot token is not configured.');
+  const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(12000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) {
+    throw new Error(result.description || `Telegram ${method} failed (${response.status}).`);
+  }
+  return result.result;
+}
+
+async function createCreditInvoice(telegramUserId, packageId) {
+  const product = CREDIT_PACKAGES.find((item) => item.id === packageId);
+  if (!product) throw Object.assign(new Error('Неизвестный пакет кредитов.'), { status: 400 });
+  if (isBillingOwner(telegramUserId)) {
+    throw Object.assign(new Error('У владельца VibePhoto безлимитный доступ.'), { status: 403 });
+  }
+
+  const orderId = randomUUID();
+  const invoicePayload = `vibephoto_${orderId}`;
+  await updateBilling((data) => {
+    data.orders[invoicePayload] = {
+      id: orderId,
+      payload: invoicePayload,
+      telegramUserId: String(telegramUserId),
+      packageId: product.id,
+      credits: product.credits,
+      stars: product.stars,
+      status: 'creating',
+      createdAt: Date.now(),
+      expiresAt: Date.now() + BILLING_ORDER_TTL_MS
+    };
+  });
+
+  try {
+    const invoiceUrl = await telegramBotApi('createInvoiceLink', {
+      title: `VibePhoto ${product.credits} credits`,
+      description: product.description,
+      payload: invoicePayload,
+      currency: 'XTR',
+      prices: [{ label: `${product.credits} VibePhoto credits`, amount: product.stars }]
+    });
+    await updateBilling((data) => {
+      const order = data.orders[invoicePayload];
+      if (order) {
+        order.status = 'pending';
+        order.invoiceUrl = invoiceUrl;
+      }
+    });
+    return { invoiceUrl, package: product };
+  } catch (error) {
+    await updateBilling((data) => {
+      const order = data.orders[invoicePayload];
+      if (order && order.status === 'creating') {
+        order.status = 'failed';
+        order.error = error.message;
+      }
+    });
+    throw error;
+  }
+}
+
+async function reserveGenerationCredit(telegramUserId, source, requestId = randomUUID()) {
+  const userId = String(telegramUserId || '');
+  if (!/^\d+$/.test(userId)) return { ok: false, error: 'invalid_user' };
+  return updateBilling((data) => {
+    const account = getBillingAccount(data, userId);
+    const requestKey = `${userId}:${String(requestId)}`;
+    const existingId = data.reservationRequests[requestKey];
+    if (existingId && data.reservations[existingId]) {
+      const existing = data.reservations[existingId];
+      return {
+        ok: existing.status === 'reserved' || existing.status === 'consumed',
+        reservationId: existing.id,
+        kind: existing.kind,
+        owner: existing.kind === 'owner',
+        credits: account.credits,
+        freeAvailable: isBillingOwner(userId) ? false : !account.freeUsed,
+        duplicate: true
+      };
+    }
+
+    const owner = isBillingOwner(userId);
+    let kind = 'credit';
+    if (owner) {
+      kind = 'owner';
+    } else if (!account.freeUsed) {
+      kind = 'free';
+      account.freeUsed = true;
+    } else if (account.credits > 0) {
+      kind = 'credit';
+      account.credits -= 1;
+    } else {
+      return {
+        ok: false,
+        error: 'insufficient_credits',
+        credits: account.credits,
+        freeAvailable: false
+      };
+    }
+
+    const reservationId = randomUUID();
+    data.reservations[reservationId] = {
+      id: reservationId,
+      telegramUserId: userId,
+      source: String(source || 'unknown'),
+      kind,
+      status: 'reserved',
+      createdAt: Date.now()
+    };
+    data.reservationRequests[requestKey] = reservationId;
+    account.updatedAt = Date.now();
+    return {
+      ok: true,
+      reservationId,
+      kind,
+      owner,
+      credits: account.credits,
+      freeAvailable: owner ? false : !account.freeUsed
+    };
+  });
+}
+
+async function settleGenerationCredit(reservationId, succeeded) {
+  if (!reservationId) return { ok: true, skipped: true };
+  return updateBilling((data) => {
+    const reservation = data.reservations[String(reservationId)];
+    if (!reservation) return { ok: false, error: 'reservation_not_found' };
+    if (reservation.status !== 'reserved') return { ok: true, alreadySettled: true };
+
+    const account = getBillingAccount(data, reservation.telegramUserId);
+    const now = Date.now();
+    if (succeeded) {
+      reservation.status = 'consumed';
+      reservation.settledAt = now;
+      account.transactions.push({ type: 'generation', source: reservation.source, reservationId: reservation.id, createdAt: now });
+    } else {
+      if (reservation.kind === 'free') account.freeUsed = false;
+      if (reservation.kind === 'credit') account.credits += 1;
+      reservation.status = 'refunded';
+      reservation.settledAt = now;
+      account.transactions.push({ type: 'generation_refund', source: reservation.source, reservationId: reservation.id, createdAt: now });
+    }
+    account.transactions = account.transactions.slice(-100);
+    account.updatedAt = now;
+    return { ok: true, status: reservation.status, credits: account.credits, freeUsed: account.freeUsed };
+  });
+}
+
+async function checkPreCheckout(payload, telegramUserId, currency, totalAmount) {
+  const data = await readBilling();
+  const order = data.orders[String(payload || '')];
+  const valid = Boolean(
+    order &&
+    order.status === 'pending' &&
+    order.telegramUserId === String(telegramUserId || '') &&
+    order.currency !== 'invalid' &&
+    currency === 'XTR' &&
+    Number(totalAmount) === Number(order.stars) &&
+    Number(order.expiresAt) > Date.now()
+  );
+  return valid
+    ? { ok: true }
+    : { ok: false, error: 'Счёт устарел или не соответствует заказу. Закрой его и создай новый.' };
+}
+
+async function confirmStarPayment({ payload, telegramUserId, currency, totalAmount, chargeId, providerChargeId }) {
+  const invoicePayload = String(payload || '');
+  const userId = String(telegramUserId || '');
+  const telegramChargeId = String(chargeId || '');
+  if (!invoicePayload || !/^\d+$/.test(userId) || !telegramChargeId) {
+    return { ok: false, error: 'payment_data_invalid' };
+  }
+  return updateBilling((data) => {
+    const previousPayload = data.paymentCharges[telegramChargeId];
+    if (previousPayload) {
+      const previousOrder = data.orders[previousPayload];
+      if (previousPayload === invoicePayload && previousOrder?.telegramUserId === userId) {
+        const account = getBillingAccount(data, userId);
+        return { ok: true, duplicate: true, credits: account.credits, addedCredits: previousOrder.credits };
+      }
+      return { ok: false, error: 'charge_id_already_used' };
+    }
+
+    const order = data.orders[invoicePayload];
+    if (!order || order.telegramUserId !== userId || order.status !== 'pending' ||
+        currency !== 'XTR' || Number(totalAmount) !== Number(order.stars)) {
+      return { ok: false, error: 'payment_does_not_match_order' };
+    }
+
+    const account = getBillingAccount(data, userId);
+    const now = Date.now();
+    account.credits += Number(order.credits);
+    account.updatedAt = now;
+    account.transactions.push({
+      type: 'purchase',
+      orderId: order.id,
+      packageId: order.packageId,
+      credits: order.credits,
+      stars: order.stars,
+      telegramPaymentChargeId: telegramChargeId,
+      providerPaymentChargeId: String(providerChargeId || ''),
+      createdAt: now
+    });
+    account.transactions = account.transactions.slice(-100);
+
+    order.status = 'paid';
+    order.paidAt = now;
+    order.telegramPaymentChargeId = telegramChargeId;
+    order.providerPaymentChargeId = String(providerChargeId || '');
+    data.paymentCharges[telegramChargeId] = invoicePayload;
+    return { ok: true, duplicate: false, credits: account.credits, addedCredits: order.credits };
+  });
 }
 
 function publicJob(job) {
@@ -500,6 +734,7 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
         record.imageUrl = directImageUrl;
         record.completedAt = Date.now();
         await saveJobs();
+        await settleGenerationCredit(record.billingReservationId, true);
         console.info('[generation] completed from direct Polza response', { jobId: record.id });
         return;
       }
@@ -516,13 +751,14 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
     record.status = 'failed';
     record.error = error.message || 'Не удалось отправить задачу в Polza AI.';
     await saveJobs();
+    await settleGenerationCredit(record.billingReservationId, false);
     console.error('[generation] background submission failed', {
       jobId: record.id, message: record.error
     });
   }
 }
 
-async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, clientId }) {
+async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, clientId, billingReservationId }) {
   const apiKey = process.env.POLZA_API_KEY;
   if (!apiKey) throw Object.assign(new Error('Сначала добавь POLZA_API_KEY в файл .env.'), { status: 503 });
   if (!/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(imageDataUrl || '')) {
@@ -546,7 +782,8 @@ async function generatePhoto({ templateId, imageDataUrl, imageDataUrl2, aspectRa
     status: 'processing',
     createdAt: Date.now(),
     providerTaskId: null,
-    template: { id: template.id, title: template.name?.en || template.title || 'VibePhoto' }
+    template: { id: template.id, title: template.name?.en || template.title || 'VibePhoto' },
+    billingReservationId
   };
   jobs.set(record.id, record);
   await saveJobs();
@@ -925,16 +1162,100 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { creations: items });
   }
 
+
+  if (req.method === 'GET' && url.pathname === '/api/billing/me') {
+    const user = getTelegramSession(req);
+    if (!user) return json(res, 401, { error: 'Открой VibePhoto через Telegram, чтобы увидеть баланс.' });
+    const snapshot = await updateBilling((data) => makeBillingSnapshot(data, user.id));
+    return json(res, 200, { ...snapshot, packages: CREDIT_PACKAGES });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/invoice') {
+    const user = getTelegramSession(req);
+    if (!user) return json(res, 401, { error: 'Открой VibePhoto через Telegram, чтобы купить кредиты.' });
+    try {
+      const body = await readBody(req);
+      const invoice = await createCreditInvoice(user.id, String(body.packageId || ''));
+      return json(res, 200, invoice);
+    } catch (error) {
+      return json(res, error.status || 502, { error: error.message || 'Не удалось создать счёт Telegram Stars.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/pre-checkout') {
+    if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
+    try {
+      const body = await readBody(req);
+      const result = await checkPreCheckout(body.payload, body.telegramUserId, body.currency, body.totalAmount);
+      return json(res, 200, result);
+    } catch (error) {
+      console.error('[billing] pre-checkout verification failed:', error.message);
+      return json(res, 200, { ok: false, error: 'Не удалось проверить заказ. Попробуй создать новый счёт.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/confirm') {
+    if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
+    try {
+      const body = await readBody(req);
+      const result = await confirmStarPayment({
+        payload: body.payload,
+        telegramUserId: body.telegramUserId,
+        currency: body.currency,
+        totalAmount: body.totalAmount,
+        chargeId: body.chargeId,
+        providerChargeId: body.providerChargeId
+      });
+      if (!result.ok) console.error('[billing] successful_payment rejected:', result.error);
+      return json(res, result.ok ? 200 : 400, result);
+    } catch (error) {
+      console.error('[billing] payment confirmation failed:', error.message);
+      return json(res, 500, { ok: false, error: 'Не удалось подтвердить оплату. Сохрани чек и напиши в поддержку.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/reserve-generation') {
+    if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
+    try {
+      const body = await readBody(req);
+      const result = await reserveGenerationCredit(body.telegramUserId, 'telegram-chat', String(body.requestId || randomUUID()));
+      if (!result.ok) return json(res, 402, { ...result, message: 'Бесплатная генерация уже использована. Открой VibePhoto Studio и пополни баланс кредитов.' });
+      return json(res, 200, result);
+    } catch (error) {
+      console.error('[billing] Telegram generation reservation failed:', error.message);
+      return json(res, 500, { ok: false, error: 'Не удалось проверить баланс. Попробуй ещё раз.' });
+    }
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/settle-generation') {
+    if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
+    try {
+      const body = await readBody(req);
+      const result = await settleGenerationCredit(String(body.reservationId || ''), body.succeeded === true);
+      return json(res, result.ok ? 200 : 404, result);
+    } catch (error) {
+      console.error('[billing] Telegram generation settlement failed:', error.message);
+      return json(res, 500, { ok: false, error: 'Не удалось обновить баланс.' });
+    }
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/generate') {
     try {
       const body = await readBody(req);
-      const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
       const telegramUser = getTelegramSession(req);
-      if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
-      const clientId = telegramUser ? `telegram:${telegramUser.id}` : String(body.clientId || '');
-      if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(clientId)) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
-      const result = await generatePhoto({ ...body, clientId });
-      return json(res, result.jobId ? 202 : 200, result);
+      if (!telegramUser) return json(res, 401, { error: 'Открой Studio через Telegram, чтобы использовать бесплатную попытку или купленные кредиты.' });
+      const clientId = `telegram:${telegramUser.id}`;
+      const reservation = await reserveGenerationCredit(telegramUser.id, 'studio', randomUUID());
+      if (!reservation.ok) {
+        return json(res, 402, { code: 'insufficient_credits', error: 'Бесплатная генерация уже использована. Пополни баланс, чтобы продолжить.' });
+      }
+      try {
+        const result = await generatePhoto({ ...body, clientId, billingReservationId: reservation.reservationId });
+        return json(res, result.jobId ? 202 : 200, result);
+      } catch (error) {
+        await settleGenerationCredit(reservation.reservationId, false);
+        throw error;
+      }
     } catch (error) {
       console.error('[generation]', error.message);
       return json(res, error.status || 500, { error: error.message || 'Внутренняя ошибка сервера.' });
@@ -945,6 +1266,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 await loadJobs();
+await loadBilling();
 // Resume unfinished Polza tasks after the server starts, using their existing task IDs.
 for (const record of jobs.values()) {
   if (record.status !== 'processing') continue;
@@ -954,6 +1276,7 @@ for (const record of jobs.values()) {
     record.status = 'failed';
     record.error = 'Сервер перезапустился до отправки задания в Polza. Запусти генерацию ещё раз.';
     void saveJobs();
+    void settleGenerationCredit(record.billingReservationId, false);
   } else {
     // Backward compatibility: old records used the Polza task ID as record.id.
     void resumePolzaJob(record);
