@@ -30,5 +30,8 @@ jobs:
       - name: Check bot syntax
         run: node --check bot/index.js
 
+      - name: Run billing logic tests
+        run: npm run test:billing
+
       - name: Build Studio
         run: npm run build
