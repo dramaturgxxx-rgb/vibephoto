@@ -269,14 +269,54 @@ function polzaErrorDetails(payload) {
   };
 }
 
+async function uploadReferenceImageToPolza(imageData) {
+  const match = String(imageData || '').match(/^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=\r\n]+)$/i);
+  if (!match) throw new Error('The reference photo has an unsupported format. Please send a JPEG, PNG, or WebP image.');
+
+  const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const base64 = match[2].replace(/\s+/g, '');
+  const bytes = Buffer.from(base64, 'base64');
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) {
+    throw new Error('The reference photo is empty or larger than 15 MB. Please send a smaller image.');
+  }
+
+  const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/gif' ? 'gif' : 'jpg';
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: mime }), `vibephoto-reference.${extension}`);
+  form.append('storagePolicy', 'TEMP_UPLOAD');
+
+  const response = await fetchStage('polza reference image upload', `${POLZA}/storage/upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${POLZA_KEY}` },
+    body: form
+  }, 1);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.url) {
+    const details = polzaErrorDetails(payload);
+    console.error('[polza] reference image upload failed', {
+      httpStatus: response.status,
+      mimeType: mime,
+      sizeBytes: bytes.length,
+      ...details
+    });
+    throw new Error(details.message || `Could not upload the reference photo to the image service (${response.status}).`);
+  }
+
+  console.info('[polza] reference image uploaded', { mimeType: mime, sizeBytes: bytes.length });
+  return payload.url;
+}
+
 async function generateImage(prompt, imageData = null) {
   const fullPrompt = imageData
     ? `Edit the provided photo according to the user's instructions. Treat the uploaded image as the source image. Preserve the subject's identity, recognizable facial features, and natural appearance unless the user explicitly asks to change them. Make only the requested changes and keep all other important details consistent.\n\nANIMAL AND SCENE PRESERVATION: Unless the user explicitly asks to change or remove a particular animal, preserve every animal and pet already present in the source photo, including its species, count, appearance, position, pose, accessories, and interaction with the person. If the requested edit changes the person's appearance, clothing, or background, do not remove, replace, duplicate, crop out, or otherwise alter the pet. Also keep other meaningful scene details that the user did not ask to change.\n\nUser request: ${prompt}`
     : `Create a high-quality image from scratch based on this description. Follow the user's creative direction closely.\n\nUser request: ${prompt}`;
   const input = { prompt: fullPrompt, aspect_ratio: '3:4', image_resolution: '1K', max_images: 1 };
-  // Polza Media API requires typed image objects. Telegram photos are stored
-  // as data URIs, so explicitly mark them as base64 input.
-  if (imageData) input.images = [{ type: 'base64', data: imageData }];
+  // Upload reference images to Polza Storage first. Nano Banana's Media API
+  // accepts the resulting public file URL as a typed image reference.
+  if (imageData) {
+    const referenceUrl = await uploadReferenceImageToPolza(imageData);
+    input.images = [{ type: 'url', data: referenceUrl }];
+  }
   let response = await fetchStage('polza generation request', `${POLZA}/media`, {
     method: 'POST', headers: { Authorization: `Bearer ${POLZA_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: MODEL, async: true, input })
