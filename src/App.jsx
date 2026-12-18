@@ -83,12 +83,20 @@ function App() {
   const [authStatus, setAuthStatus] = useState('loading');
   const [authError, setAuthError] = useState('');
   const [billing, setBilling] = useState(null);
-  const [billingStoreOpen, setBillingStoreOpen] = useState(false);
+  const [billingStoreOpen, setBillingStoreOpen] = useState(() => { try { return new URLSearchParams(window.location.search).get('openBilling') === '1'; } catch { return false; } });
   const [billingLoading, setBillingLoading] = useState(false);
   const [buyingPackageId, setBuyingPackageId] = useState('');
   const [billingError, setBillingError] = useState('');
   const [termsChecked, setTermsChecked] = useState(false);
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('openBilling') !== '1') return;
+      url.searchParams.delete('openBilling');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {}
+  }, []);
   useEffect(() => {
     let active = true;
     const telegram = window.Telegram?.WebApp;
@@ -627,10 +635,10 @@ function App() {
     <header className="topbar">
       <div className="brand" onClick={() => setActiveTab('Home')} style={{ cursor: 'pointer' }}><div className="brand-icon"><Sparkles size={20} /></div><span>vibe<span className="brand-accent">photo</span></span></div>
       <div className="language-switch"><button type="button" onClick={() => setLanguage('en')} aria-pressed={language === 'en'} className={language === 'en' ? 'language-active' : ''}>EN</button><button type="button" onClick={() => setLanguage('ru')} aria-pressed={language === 'ru'} className={language === 'ru' ? 'language-active' : ''}>RU</button></div>
-      <button className="balance-pill" onClick={() => { setBillingError(''); setBillingStoreOpen(true); if (authToken && !billing) void refreshBilling(); }}>
-        <Sparkles size={15} />
-        <span>{billingLoading ? tx('Loading…', 'Загрузка…') : billing?.owner ? tx('Unlimited', 'Безлимит') : !billing?.billingEnabled ? tx('Free preview', 'Бесплатный режим') : billing?.freeAvailable ? tx('1 Free', '1 бесплатно') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Balance', 'Баланс')}</span>
-        <Plus size={15} />
+      <button className="balance-pill" type="button" aria-label={tx('Open balance and top up', 'Открыть баланс и пополнить')} onClick={() => { setBillingError(''); setBillingStoreOpen(true); if (authToken && !billing) void refreshBilling(); }}>
+        <Sparkles size={16} />
+        <span>{tx('Balance & top up', 'Баланс / Пополнить')}</span>
+        <Plus size={16} />
       </button>
     </header>
 
@@ -646,7 +654,7 @@ function App() {
             : billing?.freeAvailable
             ? <p className="billing-description">{tx('Your one free generation is available. You can use it in the chat or in Studio — the same account balance is shared.', 'Тебе доступна одна бесплатная генерация. Используй её в чате или Studio — баланс общий.')}</p>
             : billing
-              ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
+              ? <p className="billing-description">{tx('Your free generation has been used. Choose a package below to top up your balance and continue creating.', 'Бесплатная генерация использована. Выбери пакет ниже, чтобы пополнить баланс и продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
         {billing && !billing.owner && !billing.billingEnabled && <p className="billing-message">{tx('Billing is not active yet. Generations continue in free preview mode while the payment setup is tested.', 'Учёт кредитов пока не включён. Генерации работают в бесплатном режиме, пока мы проверяем оплату.')}</p>}
         {billing && !billing.owner && billing.billingEnabled && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
