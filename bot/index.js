@@ -115,7 +115,7 @@ async function forwardPaymentSupport(message, chatId, userId) {
   const username = message.from?.username ? `@${message.from.username}` : 'no username';
   const displayName = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ') || 'Telegram user';
   const details = String(message.text || message.caption || 'Payment receipt or attachment sent.').slice(0, 3000);
-  await sendText(OWNER_TELEGRAM_ID, `💳 VibePhoto payment support request\\nFrom: ${displayName} (${username})\\nTelegram ID: ${userId}\\nChat ID: ${chatId}\\n\\n${details}`);
+  await sendText(OWNER_TELEGRAM_ID, `💳 VibePhoto payment support request\nFrom: ${displayName} (${username})\\nTelegram ID: ${userId}\nChat ID: ${chatId}\n\n${details}`);
   if (message.message_id && (message.photo?.length || message.document)) {
     await tg('forwardMessage', {
       chat_id: OWNER_TELEGRAM_ID,
@@ -163,8 +163,8 @@ async function handleSuccessfulPayment(message) {
     }, 2);
     if (!response.ok || !data.ok) {
       console.error('[billing] Successful Telegram payment was not credited:', data.error || response.status);
-      await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока не обновился. Не оплачивай повторно — напиши в поддержку через этот чат.');
-      return;
+      await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока не обновился. Не оплачивай повторно — мы повторяем проверку. При необходимости используй /paysupport.');
+      throw new Error(data.error || `Billing API returned ${response.status}`);
     }
     await sendText(
       message.chat.id,
@@ -174,8 +174,9 @@ async function handleSuccessfulPayment(message) {
       BOT_ACTIONS_KEYBOARD
     );
   } catch (error) {
-    console.error('[billing] Could not confirm Telegram payment:', errorDetails(error));
-    await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока обновляется. Не оплачивай повторно — напиши в поддержку через этот чат.');
+    console.error('[billing] Could not confirm Telegram payment; update will be retried:', errorDetails(error));
+    await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока обновляется. Не оплачивай повторно — мы повторяем проверку. При необходимости используй /paysupport.');
+    throw error;
   }
 }
 async function sendText(chatId, text, reply_markup) {
@@ -499,8 +500,6 @@ async function handleUpdate(update) {
     return sendText(chatId, '💳 Describe your payment issue or send a Telegram Stars receipt in your next message. Our support team will receive it here.');
   }
   if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
-
-  if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
   const supportSession = getSession(userId);
   if (supportSession.paymentSupportPending) {
     supportSession.paymentSupportPending = false;
@@ -544,12 +543,19 @@ while (true) {
   try {
     const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message','callback_query','pre_checkout_query'] }, 3);
     for (const update of updates) {
-      offset = update.update_id + 1;
       if (update.pre_checkout_query) {
+        offset = update.update_id + 1;
         try { await handleUpdate(update); } catch (error) { console.error('[telegram] pre-checkout update error:', error.message); }
       } else if (update.message?.successful_payment) {
-        try { await handleUpdate(update); } catch (error) { console.error('[telegram] payment update error:', error.message); }
+        try {
+          await handleUpdate(update);
+          offset = update.update_id + 1;
+        } catch (error) {
+          console.error('[telegram] payment update will be retried before acknowledging:', error.message);
+          break;
+        }
       } else {
+        offset = update.update_id + 1;
         void handleUpdate(update).catch((error) => console.error('[telegram] update error:', error.message));
       }
     }
