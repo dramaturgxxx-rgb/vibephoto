@@ -82,6 +82,11 @@ function App() {
   const [telegramProfile, setTelegramProfile] = useState(null);
   const [authStatus, setAuthStatus] = useState('loading');
   const [authError, setAuthError] = useState('');
+  const [billing, setBilling] = useState(null);
+  const [billingStoreOpen, setBillingStoreOpen] = useState(false);
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [buyingPackageId, setBuyingPackageId] = useState('');
+  const [billingError, setBillingError] = useState('');
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
   useEffect(() => {
     let active = true;
@@ -194,6 +199,95 @@ function App() {
   }, [clientId]);
   useEffect(() => { try { localStorage.setItem('vibephoto-language', language); } catch {} }, [language]);
   const tx = (en, ru) => language === 'ru' ? ru : en;
+  const refreshBilling = async () => {
+    if (!authToken) {
+      setBilling(null);
+      return null;
+    }
+    setBillingLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/billing/me`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not load VibePhoto balance.');
+      setBilling(payload);
+      return payload;
+    } catch (error) {
+      console.error('[billing] balance refresh failed:', error);
+      setBillingError(error.message || tx('Could not load your balance.', 'Не удалось загрузить баланс.'));
+      return null;
+    } finally {
+      setBillingLoading(false);
+    }
+  };
+  useEffect(() => {
+    if (authStatus === 'authenticated' && authToken) {
+      void refreshBilling();
+    } else if (authStatus === 'anonymous') {
+      setBilling(null);
+    }
+  }, [authStatus, authToken]);
+
+  const buyCredits = async (packageId) => {
+    if (!authToken) {
+      setBillingError(tx('Open VibePhoto from Telegram to connect your account.', 'Открой VibePhoto через Telegram, чтобы подключить аккаунт.'));
+      return;
+    }
+    const telegramWebApp = window.Telegram?.WebApp;
+    if (typeof telegramWebApp?.openInvoice !== 'function') {
+      setBillingError(tx('Telegram Stars checkout is available when Studio is opened inside Telegram.', 'Оплата Stars доступна, когда Studio открыта внутри Telegram.'));
+      return;
+    }
+    setBuyingPackageId(packageId);
+    setBillingError('');
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/billing/invoice`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`
+        },
+        body: JSON.stringify({ packageId }),
+        cache: 'no-store'
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.invoiceUrl) {
+        throw new Error(payload.error || tx('Could not create a Telegram Stars invoice.', 'Не удалось создать счёт Telegram Stars.'));
+      }
+      const previousCredits = Number(billing?.credits || 0);
+      const expectedCredits = Number(payload.package?.credits || 0);
+      telegramWebApp.openInvoice(payload.invoiceUrl, (status) => {
+        if (status === 'paid') {
+          setBillingError(tx('Payment confirmed by Telegram. Updating your credits…', 'Telegram подтвердил оплату. Обновляем кредиты…'));
+          let attempts = 0;
+          const verifyPayment = async () => {
+            const updated = await refreshBilling();
+            if (updated && (updated.owner || Number(updated.credits || 0) >= previousCredits + expectedCredits)) {
+              setBillingError(tx('Credits added successfully.', 'Кредиты успешно зачислены.'));
+              return;
+            }
+            attempts += 1;
+            if (attempts < 8) {
+              window.setTimeout(() => { void verifyPayment(); }, 1000);
+            } else {
+              setBillingError(tx('Telegram marked the payment as complete, but the balance has not updated yet. Do not pay again; contact support.', 'Telegram подтвердил оплату, но баланс пока не обновился. Не оплачивай повторно — обратись в поддержку.'));
+            }
+          };
+          void verifyPayment();
+        } else if (status === 'failed') {
+          setBillingError(tx('Telegram could not complete the payment. No credits were added.', 'Telegram не смог завершить оплату. Кредиты не зачислены.'));
+        } else if (status === 'cancelled') {
+          setBillingError(tx('Payment cancelled. No credits were charged.', 'Оплата отменена. Кредиты не списаны.'));
+        }
+      });
+    } catch (error) {
+      setBillingError(error.message || tx('Could not start payment.', 'Не удалось начать оплату.'));
+    } finally {
+      setBuyingPackageId('');
+    }
+  };
   const categoryLabel = (category) => {
     if (category === 'For You') return tx('For You', 'Для вас');
     const found = catalogCategories.find((item) => item.title === category);
@@ -340,7 +434,13 @@ function App() {
         body: JSON.stringify({ clientId, templateId: selectedTemplate.id, imageDataUrl: uploadedPhoto.preview, imageDataUrl2: isCoupleTemplate ? uploadedPhoto2?.preview : undefined, aspectRatio: orientation, language })
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || tx('Generation failed. Please try again.', 'Не удалось создать фото. Попробуй ещё раз.'));
+      if (!response.ok) {
+        if (response.status === 402) {
+          await refreshBilling();
+          setBillingStoreOpen(true);
+        }
+        throw new Error(payload.error || tx('Generation failed. Please try again.', 'Не удалось создать фото. Попробуй ещё раз.'));
+      }
 
       // The API now acknowledges a Polza job immediately, instead of holding
       // this POST open for the entire image-rendering time.
@@ -489,8 +589,42 @@ function App() {
     <header className="topbar">
       <div className="brand" onClick={() => setActiveTab('Home')} style={{ cursor: 'pointer' }}><div className="brand-icon"><Sparkles size={20} /></div><span>vibe<span className="brand-accent">photo</span></span></div>
       <div className="language-switch"><button type="button" onClick={() => setLanguage('en')} aria-pressed={language === 'en'} className={language === 'en' ? 'language-active' : ''}>EN</button><button type="button" onClick={() => setLanguage('ru')} aria-pressed={language === 'ru'} className={language === 'ru' ? 'language-active' : ''}>RU</button></div>
-      <button className="balance-pill"><Sparkles size={15} /><span>{tx('1 Free', '1 бесплатно')}</span><Plus size={15} /></button>
+      <button className="balance-pill" onClick={() => { setBillingError(''); setBillingStoreOpen(true); if (authToken && !billing) void refreshBilling(); }}>
+        <Sparkles size={15} />
+        <span>{billingLoading ? tx('Loading…', 'Загрузка…') : billing?.owner ? tx('Unlimited', 'Безлимит') : billing?.freeAvailable ? tx('1 Free', '1 бесплатно') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Balance', 'Баланс')}</span>
+        <Plus size={15} />
+      </button>
     </header>
+
+    {billingStoreOpen && <div className="billing-overlay" onClick={() => setBillingStoreOpen(false)}>
+      <section className="billing-modal" role="dialog" aria-modal="true" aria-label={tx('VibePhoto balance', 'Баланс VibePhoto')} onClick={(event) => event.stopPropagation()}>
+        <button className="billing-close" type="button" onClick={() => setBillingStoreOpen(false)} aria-label={tx('Close', 'Закрыть')}><X size={20} /></button>
+        <p className="eyebrow">{tx('YOUR VIBEPHOTO BALANCE', 'ТВОЙ БАЛАНС VIBEPHOTO')}</p>
+        <h2>{billingLoading ? tx('Loading balance…', 'Загружаем баланс…') : billing?.owner ? tx('Unlimited access', 'Безлимитный доступ') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Connect your account', 'Подключи аккаунт')}</h2>
+        {billing?.owner
+          ? <p className="billing-description">{tx('Owner access is unlimited. Generations in Telegram chat and Studio do not use credits.', 'У владельца безлимитный доступ. Генерации в чате и Studio не расходуют кредиты.')}</p>
+          : billing?.freeAvailable
+            ? <p className="billing-description">{tx('Your one free generation is available. You can use it in the chat or in Studio — the same account balance is shared.', 'Тебе доступна одна бесплатная генерация. Используй её в чате или Studio — баланс общий.')}</p>
+            : billing
+              ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
+              : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
+        {billing?.owner ? null : <div className="billing-packages">
+          {(Array.isArray(billing?.packages) ? billing.packages : []).map((product) => <button
+            className="billing-package"
+            type="button"
+            key={product.id}
+            disabled={Boolean(buyingPackageId) || !authToken}
+            onClick={() => buyCredits(product.id)}
+          >
+            <span className="billing-package-name">{product.name}</span>
+            <strong>{product.credits} {tx('credits', 'кредитов')}</strong>
+            <span className="billing-package-price">{buyingPackageId === product.id ? tx('Opening…', 'Открываем…') : `${product.stars} ⭐`}</span>
+          </button>)}
+        </div>}
+        {billingError && <p className="billing-message">{billingError}</p>}
+        <p className="billing-footnote">{tx('1 successful generation uses 1 credit. Failed generations are refunded. Payments are made securely in Telegram Stars.', 'Одна успешная генерация расходует 1 кредит. При ошибке кредит возвращается. Оплата проходит через Telegram Stars.')}</p>
+      </section>
+    </div>}
 
     {activeTab === 'Home' ? <main className="main-content">
       <section className="welcome-section"><div><p className="eyebrow">{tx('YOUR AI PHOTO STUDIO', 'ТВОЯ AI-ФОТОСТУДИЯ')}</p><h1>{tx('Create your', 'Создай свой')}<br /><span>{tx('next vibe.', 'новый образ.')}</span></h1><p className="welcome-text">{tx('Turn your photos into something unforgettable.', 'Превращай свои фотографии в нечто незабываемое.')}</p></div><div className="welcome-sparkle"><Sparkles size={34} /></div></section>
