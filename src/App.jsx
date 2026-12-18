@@ -647,10 +647,13 @@ function App() {
               ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
         {billing && !billing.owner && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
-        {!billing?.owner && billing && !billing.termsAccepted && <label className="billing-terms-check">
-          <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
-          <span>{tx('I have read and agree to the', 'Я прочитал(а) и принимаю')} <a href="/terms.html" target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{tx('Terms of Use', 'Условия использования')}</a>.</span>
-        </label>}
+        {!billing?.owner && billing && !billing.termsAccepted && <div className="billing-terms-group">
+          <label className="billing-terms-check">
+            <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
+            <span>{tx('I have read and agree to the Terms of Use.', 'Я прочитал(а) и принимаю Условия использования.')}</span>
+          </label>
+          <a className="billing-terms-link" href="/terms.html" target="_blank" rel="noreferrer">{tx('Read the full Terms of Use', 'Прочитать полные Условия использования')}</a>
+        </div>}
         {billing?.owner ? null : <div className="billing-packages">
           {(Array.isArray(billing?.packages) ? billing.packages : []).map((product) => <button
             className="billing-package"
