@@ -36,6 +36,50 @@ Optional environment variables:
 - `PUBLIC_API_URL` — public API URL used to construct links to saved Telegram gallery images; defaults to the current BotHost API URL.
 - `VIBEPHOTO_STUDIO_URL` — public Mini App URL used by the Telegram bot.
 
+## Telegram Stars billing
+
+The repository contains the shared credit ledger and Telegram Stars payment flow:
+
+- `server/billing.js` stores account balances, free-generation usage, reservations, orders, and payment-charge IDs in `data/billing.json`.
+- `server/index.js` creates Stars invoice links, validates pre-checkout queries, confirms successful payments, and reserves/returns generation credits.
+- `bot/index.js` handles Telegram `pre_checkout_query` and `successful_payment` updates, and provides `/buy`, `/balance`, `/terms`, and `/paysupport`.
+- `src/App.jsx` opens the Telegram Stars invoice from VibePhoto Studio and refreshes the shared balance after payment.
+
+### Current package defaults
+
+These are the current values in `server/index.js`; review the prices before turning on real payments:
+
+| Package | Credits | Price |
+| --- | ---: | ---: |
+| Starter | 5 | 50 Stars |
+| Popular | 15 | 120 Stars |
+| Best value | 40 | 280 Stars |
+
+One successful image generation consumes one credit, whether it was started in the Telegram chat or in Studio. Every Telegram account gets one free generation shared by both entry points. Failed generations return the reserved credit. The owner account has unlimited access when its Telegram user ID is configured.
+
+### Configure BothHost before enabling sales
+
+1. Deploy the current `main` branch to **VibePhoto API**, **VibePhoto Telegram Bot**, and the Cloudflare Studio.
+2. In the VibePhoto bot chat, send `/myid` from the account that should receive unlimited owner access. Copy the returned ID; do not put it into frontend code or a public repository.
+3. In **BothHost → VibePhoto API → Environment**, set:
+   - `VIBEPHOTO_OWNER_TELEGRAM_ID` = the owner Telegram user ID
+   - `VIBEPHOTO_BILLING_ENABLED` = `true`
+   - `VIBEPHOTO_PAYMENTS_ENABLED` = `true`
+4. In **BothHost → VibePhoto Telegram Bot → Environment**, set the same `VIBEPHOTO_OWNER_TELEGRAM_ID`. This lets `/paysupport` route payment requests to the owner.
+5. Redeploy both BothHost services. Keep the bot's `TELEGRAM_BOT_TOKEN` and the API's Studio login token matched as described above.
+
+**Important:** Enable `VIBEPHOTO_BILLING_ENABLED` and `VIBEPHOTO_PAYMENTS_ENABLED` together on the API. Enabling credit enforcement while checkout is disabled would let a user spend the free generation but prevent them from buying more credits.
+
+### Verify before announcing sales
+
+- Open Studio from the Telegram bot, check the account balance and confirm the owner account displays unlimited access.
+- Use a separate Telegram account to check that one free generation is shared between chat and Studio.
+- Accept the Terms of Use in Studio and create a small Stars purchase; confirm that credits appear only after Telegram sends `successful_payment`.
+- Verify that a failed generation returns its reserved credit and that `/paysupport` reaches the configured owner.
+- Back up `data/billing.json` on the API service. It contains the credit ledger and payment records; do not delete it during redeploys.
+
+Digital purchases inside Telegram must use Telegram Stars (`XTR`). The implementation confirms payments only after Telegram's `successful_payment` update and stores Telegram's payment charge ID for support and refunds. See [Telegram's official Stars payment guide](https://core.telegram.org/bots/payments-stars).
+
 ## Local development
 
 1. Install dependencies: `npm.cmd install`.
