@@ -107,11 +107,22 @@ function isRetryablePolzaFailure(payload, httpStatus = null) {
   const status = Number(httpStatus || info.httpStatus || 0);
   const code = String(info.code || '').toUpperCase();
   const reason = String(info.reason || '').toLowerCase();
-  const text = `${info.message || ''} ${info.raw || ''}`.toLowerCase();
+  const text = (String(info.message || '') + ' ' + String(info.raw || '')).toLowerCase();
   return RETRYABLE_POLZA_HTTP_STATUSES.has(status) ||
-    /SERVICE_UNAVAILABLE|RATE_LIMIT|TIMEOUT|UPSTREAM|PROVIDER_UNAVAILABLE/.test(code) ||
+    /SERVICE_UNAVAILABLE|RATE_LIMIT|TIMEOUT|UPSTREAM|PROVIDER_UNAVAILABLE|INTERNAL_ERROR/.test(code) ||
     /allprovidersfailed|provider.?unavailable|service.?unavailable/.test(reason) ||
-    /all providers.*(failed|unavailable)|temporarily unavailable|timed? ?out|overloaded|rate.?limit/.test(text);
+    /all providers.*(failed|unavailable)|temporarily unavailable|timed? ?out|overloaded|rate.?limit|internal server error|internal error|something went wrong|unexpected error|внутренн\w* ошибк\w*|попробуйте позже|ошибка провайдера/.test(text);
+}
+
+function formatPolzaFailureInfo(info) {
+  if (!info) return '';
+  return [
+    info.message,
+    info.code ? 'code=' + info.code : '',
+    info.reason ? 'reason=' + info.reason : '',
+    info.raw ? 'details=' + String(info.raw).slice(0, 500) : '',
+    info.traceId ? 'traceId=' + info.traceId : ''
+  ].filter(Boolean).join(' | ');
 }
 
 async function submitPolzaTask(record, model, input) {
@@ -130,6 +141,10 @@ async function submitPolzaTask(record, model, input) {
     const error = new Error(details.message || `Polza AI вернула ошибку (${response.status}).`);
     error.httpStatus = response.status;
     error.polzaDetails = details;
+    error.code = details.code || undefined;
+    error.reason = details.reason || undefined;
+    error.raw = details.raw || undefined;
+    error.traceId = details.traceId || undefined;
     throw error;
   }
 
@@ -213,6 +228,16 @@ async function resumePolzaJob(record) {
         }
       }
       if (status === 'failed') {
+        const failureInfo = getPolzaFailureInfo(data);
+        if (record.fallbackAttempted) {
+          console.error('[polza] fallback model task failed', {
+            jobId: record.id,
+            taskId: polzaTaskId,
+            model: record.modelUsed || record.fallbackModel,
+            failure: failureInfo
+          });
+        }
+
         if (isRetryablePolzaFailure(data) && !record.fallbackAttempted) {
           try {
             const fallback = await startPolzaFallback(record, data);
@@ -226,11 +251,28 @@ async function resumePolzaJob(record) {
               continue;
             }
           } catch (fallbackError) {
-            await failPolzaJob(record, `Основная модель завершилась ошибкой. Резервная модель тоже не смогла создать изображение: ${fallbackError.message}`);
+            const fallbackInfo = fallbackError.polzaDetails || {
+              httpStatus: fallbackError.httpStatus || null,
+              code: fallbackError.code || null,
+              message: fallbackError.message || String(fallbackError),
+              traceId: fallbackError.traceId || null,
+              reason: fallbackError.reason || null,
+              raw: fallbackError.raw || null
+            };
+            console.error('[polza] fallback submission rejected', {
+              jobId: record.id,
+              model: record.fallbackModel,
+              failure: fallbackInfo
+            });
+            await failPolzaJob(
+              record,
+              'Основная модель завершилась ошибкой. Резервная модель тоже не смогла создать изображение: ' +
+                (formatPolzaFailureInfo(fallbackInfo) || fallbackError.message)
+            );
             return;
           }
         }
-        await failPolzaJob(record, getPolzaFailureInfo(data).message || data.message || 'Polza не смогла завершить генерацию.');
+        await failPolzaJob(record, formatPolzaFailureInfo(failureInfo) || 'Polza не смогла завершить генерацию.');
         return;
       }
       if (['cancelled', 'canceled'].includes(status)) {
