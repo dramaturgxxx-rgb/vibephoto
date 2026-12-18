@@ -664,7 +664,7 @@ function App() {
           >
             <span className="billing-package-name">{product.name}</span>
             <strong>{product.credits} {tx('credits', 'кредитов')}</strong>
-            <span className="billing-package-price">{buyingPackageId === product.id ? tx('Opening…', 'Открываем…') : `${product.stars} ⭐`}</span>
+            <span className="billing-package-price">{buyingPackageId === product.id ? tx('Opening…', 'Открываем…') : `${billing?.paymentsEnabled ? `${product.stars} ⭐` : tx('Soon', 'Скоро')}`}</span>
           </button>)}
         </div>}
         {billingError && <p className="billing-message">{billingError}</p>}
