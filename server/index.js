@@ -84,11 +84,123 @@ async function saveJobs() {
   }).catch((error) => console.error('[jobs] save failed:', error.message));
   return jobsWriteQueue;
 }
+const DEFAULT_FALLBACK_MODEL = 'google/gemini-2.5-flash-image';
+const RETRYABLE_POLZA_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function getPolzaFailureInfo(payload, httpStatus = null) {
+  const error = payload?.error && typeof payload.error === 'object'
+    ? payload.error
+    : (payload?.data?.error && typeof payload.data.error === 'object' ? payload.data.error : {});
+  const metadata = error.metadata || payload?.metadata || payload?.data?.metadata || {};
+  return {
+    httpStatus: Number(httpStatus || payload?.httpStatus || 0) || null,
+    code: error.code || payload?.code || payload?.data?.code || null,
+    message: error.message || (typeof payload?.error === 'string' ? payload.error : '') || payload?.message || payload?.data?.message || null,
+    traceId: error.trace_id || error.traceId || payload?.trace_id || payload?.traceId || payload?.data?.trace_id || null,
+    reason: metadata.reason || null,
+    raw: metadata.raw || null
+  };
+}
+
+function isRetryablePolzaFailure(payload, httpStatus = null) {
+  const info = getPolzaFailureInfo(payload, httpStatus);
+  const status = Number(httpStatus || info.httpStatus || 0);
+  const code = String(info.code || '').toUpperCase();
+  const reason = String(info.reason || '').toLowerCase();
+  const text = `${info.message || ''} ${info.raw || ''}`.toLowerCase();
+  return RETRYABLE_POLZA_HTTP_STATUSES.has(status) ||
+    /SERVICE_UNAVAILABLE|RATE_LIMIT|TIMEOUT|UPSTREAM|PROVIDER_UNAVAILABLE/.test(code) ||
+    /allprovidersfailed|provider.?unavailable|service.?unavailable/.test(reason) ||
+    /all providers.*(failed|unavailable)|temporarily unavailable|timed? ?out|overloaded|rate.?limit/.test(text);
+}
+
+async function submitPolzaTask(record, model, input) {
+  const response = await polzaRequest(`${POLZA_API}/media`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.POLZA_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ model, async: true, input })
+  }, 180000);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const details = getPolzaFailureInfo(payload, response.status);
+    console.error('[polza] Studio generation request rejected', { jobId: record.id, model, ...details });
+    const error = new Error(details.message || `Polza AI вернула ошибку (${response.status}).`);
+    error.httpStatus = response.status;
+    error.polzaDetails = details;
+    throw error;
+  }
+
+  if (!payload.id) {
+    const imageUrl = payload.data?.url || extractImageUrl(payload);
+    if (imageUrl) return { completed: true, imageUrl, model };
+    throw new Error(`Polza AI (${model}) не вернула идентификатор задачи.`);
+  }
+
+  record.providerTaskId = String(payload.id);
+  record.modelUsed = model;
+  await saveJobs();
+  console.info('[generation] Polza task created; background polling started', {
+    jobId: record.id, taskId: record.providerTaskId, model
+  });
+  return { completed: false, taskId: record.providerTaskId, model };
+}
+
+async function completePolzaJob(record, imageUrl, model) {
+  record.status = 'completed';
+  record.imageUrl = imageUrl;
+  record.completedAt = Date.now();
+  if (model) record.modelUsed = model;
+  delete record.generationInput;
+  await saveJobs();
+  await settleGenerationCredit(record.billingReservationId, true);
+  console.info('[generation] completed', { jobId: record.id, model: record.modelUsed || model || 'unknown' });
+}
+
+async function startPolzaFallback(record, primaryFailure) {
+  const fallbackModel = String(record.fallbackModel || '').trim();
+  if (!fallbackModel || fallbackModel === record.primaryModel || record.fallbackAttempted || !record.generationInput) {
+    return null;
+  }
+
+  record.fallbackAttempted = true;
+  record.modelUsed = fallbackModel;
+  await saveJobs();
+  console.warn('[generation] primary model unavailable; switching to fallback', {
+    jobId: record.id,
+    primaryModel: record.primaryModel,
+    fallbackModel,
+    reason: getPolzaFailureInfo(primaryFailure, primaryFailure?.httpStatus || null)
+  });
+
+  const submitted = await submitPolzaTask(record, fallbackModel, record.generationInput);
+  if (submitted.completed) {
+    await completePolzaJob(record, submitted.imageUrl, fallbackModel);
+  }
+  return submitted;
+}
+
+async function failPolzaJob(record, message, status = 'failed') {
+  record.status = status;
+  record.error = message || 'Polza не смогла завершить генерацию.';
+  delete record.generationInput;
+  await saveJobs();
+  await settleGenerationCredit(record.billingReservationId, false);
+  console.error('[generation] task failed; reserved credit refunded', {
+    jobId: record.id,
+    model: record.modelUsed || record.primaryModel || null,
+    fallbackAttempted: Boolean(record.fallbackAttempted),
+    message: record.error
+  });
+}
+
 async function resumePolzaJob(record) {
   const apiKey = process.env.POLZA_API_KEY;
-  const polzaTaskId = record?.providerTaskId || record?.id;
+  let polzaTaskId = record?.providerTaskId || record?.id;
   if (!apiKey || !polzaTaskId || record.status !== 'processing') return;
-  console.info('[jobs] polling Polza task', { jobId: record.id, taskId: polzaTaskId });
+  console.info('[jobs] polling Polza task', { jobId: record.id, taskId: polzaTaskId, model: record.modelUsed || record.primaryModel });
   let failures = 0;
   while (Date.now() - Number(record.createdAt) < CREATION_TTL_MS && record.status === 'processing') {
     try {
@@ -99,18 +211,44 @@ async function resumePolzaJob(record) {
       const status = getJobStatus(data);
       if (['completed', 'succeeded', 'success'].includes(status)) {
         const imageUrl = extractImageUrl(data);
-        if (imageUrl) { record.status = 'completed'; record.imageUrl = imageUrl; record.completedAt = Date.now(); await saveJobs(); await settleGenerationCredit(record.billingReservationId, true); return; }
+        if (imageUrl) {
+          await completePolzaJob(record, imageUrl, record.modelUsed || record.primaryModel);
+          return;
+        }
       }
-      if (['failed', 'cancelled', 'canceled'].includes(status)) {
-        record.status = 'failed'; record.error = data.error?.message || data.message || 'Polza не смогла завершить генерацию.'; await saveJobs(); await settleGenerationCredit(record.billingReservationId, false); return;
+      if (status === 'failed') {
+        if (isRetryablePolzaFailure(data) && !record.fallbackAttempted) {
+          try {
+            const fallback = await startPolzaFallback(record, data);
+            if (fallback) {
+              if (fallback.completed) return;
+              polzaTaskId = fallback.taskId;
+              failures = 0;
+              continue;
+            }
+          } catch (fallbackError) {
+            await failPolzaJob(record, `Основная модель завершилась ошибкой. Резервная модель тоже не смогла создать изображение: ${fallbackError.message}`);
+            return;
+          }
+        }
+        await failPolzaJob(record, getPolzaFailureInfo(data).message || data.message || 'Polza не смогла завершить генерацию.');
+        return;
+      }
+      if (['cancelled', 'canceled'].includes(status)) {
+        await failPolzaJob(record, data.error?.message || data.message || 'Генерация была отменена.');
+        return;
       }
     } catch (error) {
       failures += 1;
-      console.warn('[jobs] resume polling failed; retrying same task', { jobId: record.id, taskId: polzaTaskId, attempt: failures, message: error.message });
+      console.warn('[jobs] resume polling failed; retrying same task', {
+        jobId: record.id, taskId: polzaTaskId, attempt: failures, message: error.message
+      });
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(20000, 4000 + failures * 2000)));
   }
-  if (record.status === 'processing') { record.status = 'expired'; await saveJobs(); await settleGenerationCredit(record.billingReservationId, false); }
+  if (record.status === 'processing') {
+    await failPolzaJob(record, 'Истекло время ожидания генерации.', 'expired');
+  }
 }
 
 
@@ -769,76 +907,50 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
     console.info('[generation] reference images prepared', {
       jobId: record.id,
       templateId,
-      identityReference: identityData ? { mimeType: identityData[1], bytes: identityBytes } : 'missing',
+      identityReference: { mimeType: identity.mime, bytes: identityBytes },
       templateReference: template.preview || null,
       templatePreviewBytes: previewBytes?.length || 0,
       referenceImageCount: referenceImages.length
     });
-    console.info('[generation] submitting Polza task in background', {
-      jobId: record.id, templateId, isCouple, aspectRatio, referenceImageCount: referenceImages.length, model
-    });
 
-    const createResponse = await polzaRequest(`${POLZA_API}/media`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${process.env.POLZA_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model,
-        async: true,
-        input: {
-          prompt: makePrompt(template, language, isCouple, aspectRatio),
-          aspect_ratio: aspectRatio,
-          image_resolution: '1K',
-          images: referenceImages,
-          max_images: 1
-        }
-      })
-    }, 180000);
-
-    const createData = await createResponse.json().catch(() => ({}));
-    if (!createResponse.ok) {
-      const details = createData?.error && typeof createData.error === 'object' ? createData.error : {};
-      console.error('[polza] Studio generation request rejected', {
-        jobId: record.id,
-        model,
-        httpStatus: createResponse.status,
-        code: details.code || createData.code || null,
-        message: details.message || createData.message || null,
-        traceId: details.trace_id || details.traceId || createData.trace_id || null,
-        reason: details.metadata?.reason || createData.metadata?.reason || null,
-        raw: details.metadata?.raw || createData.metadata?.raw || null
-      });
-      const message = details.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
-      throw new Error(message);
-    }
-
-    if (!createData.id) {
-      const directImageUrl = createData.data?.url || extractImageUrl(createData);
-      if (directImageUrl) {
-        record.status = 'completed';
-        record.imageUrl = directImageUrl;
-        record.completedAt = Date.now();
-        await saveJobs();
-        await settleGenerationCredit(record.billingReservationId, true);
-        console.info('[generation] completed from direct Polza response', { jobId: record.id });
-        return;
-      }
-      throw new Error('Polza AI не вернула идентификатор задачи. Проверь модель и параметры API.');
-    }
-
-    record.providerTaskId = String(createData.id);
+    const input = {
+      prompt: makePrompt(template, language, isCouple, aspectRatio),
+      aspect_ratio: aspectRatio,
+      image_resolution: '1K',
+      images: referenceImages,
+      max_images: 1
+    };
+    record.primaryModel = model;
+    record.fallbackModel = String(process.env.POLZA_IMAGE_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL).trim();
+    record.fallbackAttempted = false;
+    record.modelUsed = model;
+    record.generationInput = input;
     await saveJobs();
-    console.info('[generation] Polza task created; background polling started', {
-      jobId: record.id, taskId: record.providerTaskId
+
+    console.info('[generation] submitting Polza task in background', {
+      jobId: record.id, templateId, isCouple, aspectRatio,
+      referenceImageCount: referenceImages.length,
+      primaryModel: model,
+      fallbackModel: record.fallbackModel
     });
+
+    let submitted;
+    try {
+      submitted = await submitPolzaTask(record, model, input);
+    } catch (primaryError) {
+      if (!isRetryablePolzaFailure(primaryError, primaryError.httpStatus)) throw primaryError;
+      const fallback = await startPolzaFallback(record, primaryError);
+      if (!fallback) throw primaryError;
+      submitted = fallback;
+    }
+
+    if (submitted.completed) {
+      await completePolzaJob(record, submitted.imageUrl, submitted.model);
+      return;
+    }
     void resumePolzaJob(record);
   } catch (error) {
-    record.status = 'failed';
-    record.error = error.message || 'Не удалось отправить задачу в Polza AI.';
-    await saveJobs();
-    await settleGenerationCredit(record.billingReservationId, false);
+    await failPolzaJob(record, error.message || 'Не удалось отправить задачу в Polza AI.');
     console.error('[generation] background submission failed', {
       jobId: record.id, message: record.error
     });
