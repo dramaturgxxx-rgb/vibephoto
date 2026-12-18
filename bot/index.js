@@ -415,15 +415,56 @@ async function downloadGeneratedImage(url) {
   return { bytes, mime, ext };
 }
 async function sendPhotoBytes(chatId, bytes, mime, filename, caption, replyMarkup) {
-  const form = new FormData();
-  form.append('chat_id', String(chatId));
-  if (caption) form.append('caption', caption);
-  if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
-  form.append('photo', new Blob([bytes], { type: mime }), filename);
-  const response = await fetchStage('telegram sendPhoto', `${TG}/sendPhoto`, { method: 'POST', body: form });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.ok) throw new Error(data.description || `Telegram sendPhoto failed (${response.status}).`);
-  return data.result;
+  const retryDelays = [2500, 6000];
+  let lastError;
+
+  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    // Rebuild multipart FormData for every attempt so each fetch gets a fresh body.
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    if (caption) form.append('caption', caption);
+    if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+    form.append('photo', new Blob([bytes], { type: mime }), filename);
+
+    try {
+      const response = await fetchStage('telegram sendPhoto', TG + '/sendPhoto', { method: 'POST', body: form });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || !data.ok) {
+        const error = new Error(data.description || ('Telegram sendPhoto failed (' + response.status + ').'));
+        error.status = response.status;
+        const retryableStatus = [408, 425, 429, 500, 502, 503, 504].includes(response.status);
+        if (!retryableStatus || attempt >= retryDelays.length) {
+          error.telegramPhotoDelivery = true;
+          throw error;
+        }
+        lastError = error;
+      } else {
+        return data.result;
+      }
+    } catch (error) {
+      if (error.telegramPhotoDelivery) throw error;
+      lastError = error;
+      const details = errorDetails(error);
+      const transientNetworkError = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|fetch failed/i.test(details);
+      if (!transientNetworkError || attempt >= retryDelays.length) {
+        error.telegramPhotoDelivery = true;
+        throw error;
+      }
+    }
+
+    const delay = retryDelays[attempt];
+    console.warn('[telegram] photo upload failed; retrying', {
+      attempt: attempt + 1,
+      nextDelayMs: delay,
+      error: errorDetails(lastError)
+    });
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+
+  const error = lastError || new Error('Telegram photo delivery failed.');
+  error.telegramPhotoDelivery = true;
+  throw error;
 }
 async function sendStoredCreation(chatId, item) {
   if (item.file) {
@@ -502,6 +543,7 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
   session.pendingImage = null;
   let reservationId = '';
   let reservationSettled = false;
+  let creationSaved = false;
   try {
     const { response: billingResponse, data: billingData } = await callBillingApi('/api/billing/reserve-generation', {
       telegramUserId: String(userId),
@@ -524,36 +566,53 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
     await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
     const imageUrl = await generateImageWithRetry(prompt.trim(), sourceImage);
     const downloaded = await downloadGeneratedImage(imageUrl);
-    session.lastImage = `data:${downloaded.mime};base64,${downloaded.bytes.toString('base64')}`;
+    session.lastImage = 'data:' + downloaded.mime + ';base64,' + downloaded.bytes.toString('base64');
     session.mode = 'edit';
-    await sendPhotoBytes(chatId, downloaded.bytes, downloaded.mime, `vibephoto.${downloaded.ext}`, '✨ Your VibePhoto is ready! Choose what to do next:', { inline_keyboard: [[{ text: '✏️ Edit this image', callback_data: 'edit_current' }, { text: '✨ New creation', callback_data: 'new_creation' }]] });
 
-    // The user has received the image; consume the reserved credit exactly once.
-    await settleChatGeneration(reservationId, true);
-    reservationSettled = true;
-
+    // Persist the completed image before delivery so a Telegram timeout
+    // never destroys the only copy of a successful generation.
     const history = creations[String(chatId)] || [];
     const creationDir = path.join(rootDir, 'data', 'telegram-creations', String(chatId));
     await fs.mkdir(creationDir, { recursive: true });
     const createdAt = Date.now();
-    const filename = `${createdAt}.${downloaded.ext}`;
+    const filename = String(createdAt) + '.' + downloaded.ext;
     const relativeFile = path.join('data', 'telegram-creations', String(chatId), filename);
     await fs.writeFile(path.join(rootDir, relativeFile), downloaded.bytes);
     history.unshift({ file: relativeFile, userId: String(userId), prompt: prompt.trim().slice(0, 180), createdAt: new Date(createdAt).toISOString() });
     creations[String(chatId)] = history.slice(0, 20);
     await saveCreations();
+    creationSaved = true;
+
     try {
       await syncCreationToStudio(userId, prompt.trim(), downloaded, relativeFile, createdAt);
       console.info('[gallery] synced creation to VibePhoto Studio', { userId: String(userId) });
     } catch (syncError) {
       console.warn('[gallery] could not sync creation to Studio; bot history is still saved:', syncError.message);
     }
+
+    await sendPhotoBytes(chatId, downloaded.bytes, downloaded.mime, 'vibephoto.' + downloaded.ext, '✨ Your VibePhoto is ready! Choose what to do next:', { inline_keyboard: [[{ text: '✏️ Edit this image', callback_data: 'edit_current' }, { text: '✨ New creation', callback_data: 'new_creation' }]] });
+
+    // The user has received the image; consume the reserved credit exactly once.
+    await settleChatGeneration(reservationId, true);
+    reservationSettled = true;
+
     await sendText(chatId, '✨ Want to change something? Just describe the next edit and I’ll update this image.\n\n🆕 Want a completely new image? Tap “New creation” below the image first, then send a new description.');
   } catch (error) {
     console.error('[telegram] generation workflow failed:', errorDetails(error));
-    if (reservationId && !reservationSettled) await settleChatGeneration(reservationId, false);
+    if (reservationId && !reservationSettled) {
+      await settleChatGeneration(reservationId, false);
+      reservationSettled = true;
+    }
     if (sourceImage && !session.pendingImage) { session.pendingImage = sourceImage; session.mode = 'edit'; }
-    await sendText(chatId, `I couldn’t finish that image: ${error.message}\n\nIf a credit was reserved, it has been returned. Please try again with a new message.`);
+    if (error.telegramPhotoDelivery && creationSaved) {
+      await sendText(
+        chatId,
+        '✨ The image was created and saved to My Creations, but Telegram timed out while delivering the photo. Your reserved credit has been returned. Tap My Creations below to open the saved result.',
+        BOT_ACTIONS_KEYBOARD
+      );
+    } else {
+      await sendText(chatId, 'I couldn’t finish that image: ' + error.message + '\n\nIf a credit was reserved, it has been returned. Please try again with a new message.');
+    }
   } finally { session.busy = false; }
 }
 async function handlePhoto(message) {
