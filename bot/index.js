@@ -109,7 +109,7 @@ async function settleChatGeneration(reservationId, succeeded) {
 }
 
 async function forwardPaymentSupport(message, chatId, userId) {
-  if (!OWNER_TELEGRAM_ID || !/^\\d+$/.test(OWNER_TELEGRAM_ID)) {
+  if (!OWNER_TELEGRAM_ID || !/^\d+$/.test(OWNER_TELEGRAM_ID)) {
     return sendText(chatId, 'Payment support is not configured yet. Please try again later.');
   }
   const username = message.from?.username ? `@${message.from.username}` : 'no username';
@@ -490,9 +490,9 @@ async function handleUpdate(update) {
   if (text.startsWith('/edit')) { const session = getSession(userId); if (!session.lastImage) return sendText(chatId, 'There is no current image to edit. Send a photo first.'); session.mode = 'edit'; return sendText(chatId, '✏️ Edit mode is on. Describe the changes you want.'); }
   if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
   if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
-  if (text.startsWith('/terms')) return sendText(chatId, `VibePhoto Terms of Use / Условия использования:\\n${STUDIO_URL}/terms.html`);
+  if (text.startsWith('/terms')) return sendText(chatId, `VibePhoto Terms of Use / Условия использования:\n${STUDIO_URL}/terms.html`);
   if (text.startsWith('/paysupport')) {
-    if (!OWNER_TELEGRAM_ID || !/^\\d+$/.test(OWNER_TELEGRAM_ID)) {
+    if (!OWNER_TELEGRAM_ID || !/^\d+$/.test(OWNER_TELEGRAM_ID)) {
       return sendText(chatId, 'Payment support is not configured yet. Please try again later.');
     }
     getSession(userId).paymentSupportPending = true;
