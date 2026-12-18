@@ -509,6 +509,8 @@ while (true) {
       offset = update.update_id + 1;
       if (update.pre_checkout_query) {
         try { await handleUpdate(update); } catch (error) { console.error('[telegram] pre-checkout update error:', error.message); }
+      } else if (update.message?.successful_payment) {
+        try { await handleUpdate(update); } catch (error) { console.error('[telegram] payment update error:', error.message); }
       } else {
         void handleUpdate(update).catch((error) => console.error('[telegram] update error:', error.message));
       }
