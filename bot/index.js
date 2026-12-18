@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,6 +76,87 @@ async function tg(method, payload = {}, retries = 0) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.ok) throw new Error(data.description || `Telegram API ${response.status}`);
   return data.result;
+}
+
+async function callBillingApi(endpoint, body) {
+  const response = await fetchStage(`VibePhoto billing ${endpoint}`, `${VIBEPHOTO_API_URL}${endpoint}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${TOKEN}`
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(7000)
+  }, 0);
+  const data = await response.json().catch(() => ({}));
+  return { response, data };
+}
+
+async function settleChatGeneration(reservationId, succeeded) {
+  if (!reservationId) return;
+  try {
+    const { response, data } = await callBillingApi('/api/billing/settle-generation', {
+      reservationId,
+      succeeded: succeeded === true
+    });
+    if (!response.ok || !data.ok) {
+      console.error('[billing] Could not settle chat generation reservation:', data.error || response.status);
+    }
+  } catch (error) {
+    console.error('[billing] Chat generation settlement request failed:', errorDetails(error));
+  }
+}
+
+async function handlePreCheckout(query) {
+  let approved = false;
+  let errorMessage = 'Не удалось проверить заказ. Закрой счёт и попробуй ещё раз.';
+  try {
+    const { response, data } = await callBillingApi('/api/billing/pre-checkout', {
+      payload: query.invoice_payload,
+      telegramUserId: String(query.from?.id || ''),
+      currency: query.currency,
+      totalAmount: query.total_amount
+    });
+    approved = response.ok && data.ok === true;
+    if (!approved && data.error) errorMessage = data.error;
+  } catch (error) {
+    console.error('[billing] Pre-checkout verification failed:', errorDetails(error));
+  }
+  await tg('answerPreCheckoutQuery', {
+    pre_checkout_query_id: query.id,
+    ok: approved,
+    ...(!approved ? { error_message: errorMessage.slice(0, 200) } : {})
+  });
+}
+
+async function handleSuccessfulPayment(message) {
+  const payment = message.successful_payment;
+  if (!payment) return;
+  try {
+    const { response, data } = await callBillingApi('/api/billing/confirm', {
+      payload: payment.invoice_payload,
+      telegramUserId: String(message.from?.id || ''),
+      currency: payment.currency,
+      totalAmount: payment.total_amount,
+      chargeId: payment.telegram_payment_charge_id,
+      providerChargeId: payment.provider_payment_charge_id || ''
+    });
+    if (!response.ok || !data.ok) {
+      console.error('[billing] Successful Telegram payment was not credited:', data.error || response.status);
+      await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока не обновился. Не оплачивай повторно — напиши в поддержку через этот чат.');
+      return;
+    }
+    await sendText(
+      message.chat.id,
+      data.duplicate
+        ? `✅ This payment was already processed. Your VibePhoto balance is ${data.credits} credits.`
+        : `✅ Payment received! ${data.addedCredits} credits have been added. Your balance is now ${data.credits} credits.`,
+      BOT_ACTIONS_KEYBOARD
+    );
+  } catch (error) {
+    console.error('[billing] Could not confirm Telegram payment:', errorDetails(error));
+    await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока обновляется. Не оплачивай повторно — напиши в поддержку через этот чат.');
+  }
 }
 async function sendText(chatId, text, reply_markup) {
   return tg('sendMessage', { chat_id: chatId, text, ...(reply_markup ? { reply_markup } : {}) });
@@ -279,13 +361,37 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
   session.busy = true;
   const sourceImage = session.pendingImage || (session.mode === 'edit' ? session.lastImage : null) || null;
   session.pendingImage = null;
-  await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
+  let reservationId = '';
+  let reservationSettled = false;
   try {
+    const { response: billingResponse, data: billingData } = await callBillingApi('/api/billing/reserve-generation', {
+      telegramUserId: String(userId),
+      requestId: randomUUID()
+    });
+    if (!billingResponse.ok || !billingData.ok) {
+      if (billingResponse.status === 402 || billingData.error === 'insufficient_credits') {
+        return sendText(
+          chatId,
+          '🎟 Your free generation has already been used. Open VibePhoto Studio to buy credits. Your credit balance is shared between the chat and Studio.',
+          { inline_keyboard: [[{ text: '🛍 Buy credits in VibePhoto Studio', web_app: { url: STUDIO_URL } }]] }
+        );
+      }
+      throw new Error(billingData.error || billingData.message || 'Could not check your VibePhoto balance.');
+    }
+    reservationId = String(billingData.reservationId || '');
+    if (!reservationId) throw new Error('The billing service did not return a generation reservation.');
+
+    await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
     const imageUrl = await generateImage(prompt.trim(), sourceImage);
     const downloaded = await downloadGeneratedImage(imageUrl);
     session.lastImage = `data:${downloaded.mime};base64,${downloaded.bytes.toString('base64')}`;
     session.mode = 'edit';
     await sendPhotoBytes(chatId, downloaded.bytes, downloaded.mime, `vibephoto.${downloaded.ext}`, '✨ Your VibePhoto is ready! Choose what to do next:', { inline_keyboard: [[{ text: '✏️ Edit this image', callback_data: 'edit_current' }, { text: '✨ New creation', callback_data: 'new_creation' }]] });
+
+    // The user has received the image; consume the reserved credit exactly once.
+    await settleChatGeneration(reservationId, true);
+    reservationSettled = true;
+
     const history = creations[String(chatId)] || [];
     const creationDir = path.join(rootDir, 'data', 'telegram-creations', String(chatId));
     await fs.mkdir(creationDir, { recursive: true });
@@ -305,8 +411,9 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
     await sendText(chatId, '✨ Want to change something? Just describe the next edit and I’ll update this image.\n\n🆕 Want a completely new image? Tap “New creation” below the image first, then send a new description.');
   } catch (error) {
     console.error('[telegram] generation workflow failed:', errorDetails(error));
+    if (reservationId && !reservationSettled) await settleChatGeneration(reservationId, false);
     if (sourceImage && !session.pendingImage) { session.pendingImage = sourceImage; session.mode = 'edit'; }
-    await sendText(chatId, `I couldn’t finish that image: ${error.message}\n\nPlease try again with a new message.`);
+    await sendText(chatId, `I couldn’t finish that image: ${error.message}\n\nIf a credit was reserved, it has been returned. Please try again with a new message.`);
   } finally { session.busy = false; }
 }
 async function handlePhoto(message) {
@@ -349,6 +456,8 @@ async function handleCallback(query) {
   }
 }
 async function handleUpdate(update) {
+  if (update.pre_checkout_query) return handlePreCheckout(update.pre_checkout_query);
+  if (update.message?.successful_payment) return handleSuccessfulPayment(update.message);
   if (update.callback_query) return handleCallback(update.callback_query);
   const message = update.message;
   if (!message) return;
@@ -361,6 +470,7 @@ async function handleUpdate(update) {
   if (text.startsWith('/edit')) { const session = getSession(userId); if (!session.lastImage) return sendText(chatId, 'There is no current image to edit. Send a photo first.'); session.mode = 'edit'; return sendText(chatId, '✏️ Edit mode is on. Describe the changes you want.'); }
   if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
   if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
+  if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
   if (message.photo?.length) return handlePhoto(message);
   if (text.trim()) {
     const session = getSession(userId);
@@ -394,10 +504,14 @@ await tg('setMyCommands', { commands: [
 void syncSavedCreationsToStudio();
 while (true) {
   try {
-    const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message','callback_query'] }, 3);
+    const updates = await tg('getUpdates', { offset, timeout: 30, allowed_updates: ['message','callback_query','pre_checkout_query'] }, 3);
     for (const update of updates) {
       offset = update.update_id + 1;
-      try { await handleUpdate(update); } catch (error) { console.error('[telegram] update error:', error.message); }
+      if (update.pre_checkout_query) {
+        try { await handleUpdate(update); } catch (error) { console.error('[telegram] pre-checkout update error:', error.message); }
+      } else {
+        void handleUpdate(update).catch((error) => console.error('[telegram] update error:', error.message));
+      }
     }
   } catch (error) {
     console.error('[telegram] getUpdates failed:', errorDetails(error));
