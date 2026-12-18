@@ -698,7 +698,7 @@ function parsePolzaImageDataUrl(dataUrl) {
     throw new Error('Неподдерживаемый формат фотографии. Выбери JPG, PNG или WEBP.');
   }
   const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
-  const bytes = Buffer.from(value.slice(separator + 8).replace(/\\s+/g, ''), 'base64');
+  const bytes = Buffer.from(value.slice(separator + 8).replace(/\s+/g, ''), 'base64');
   if (!bytes.length || bytes.length > 15 * 1024 * 1024) {
     throw new Error('Фотография пустая или превышает ограничение 15 МБ. Выбери файл меньшего размера.');
   }
