@@ -1567,3 +1567,29 @@ button {
     border-radius: 22px 22px 16px 16px;
   }
 }
+
+
+.billing-terms-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: #bdb6c9;
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.billing-terms-check input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: #9b7bea;
+}
+
+.billing-terms-check a {
+  color: #c4b5fd;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
