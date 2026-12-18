@@ -230,10 +230,26 @@ function App() {
       setBilling(null);
     }
   }, [authStatus, authToken]);
+  useEffect(() => {
+    if (!authToken) return undefined;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshBilling();
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [authToken]);
 
   const buyCredits = async (packageId) => {
     if (!authToken) {
       setBillingError(tx('Open VibePhoto from Telegram to connect your account.', 'Открой VibePhoto через Telegram, чтобы подключить аккаунт.'));
+      return;
+    }
+    if (!billing?.paymentsEnabled) {
+      setBillingError(tx('Purchases are not enabled yet. We are completing the payment test first.', 'Покупка пока не включена. Сначала завершим проверку оплаты.'));
       return;
     }
     const telegramWebApp = window.Telegram?.WebApp;
@@ -629,6 +645,7 @@ function App() {
             : billing
               ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
+        {billing && !billing.owner && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
         {!billing?.owner && billing && !billing.termsAccepted && <label className="billing-terms-check">
           <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
           <span>{tx('I have read and agree to the', 'Я прочитал(а) и принимаю')} <a href="/terms.html" target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{tx('Terms of Use', 'Условия использования')}</a>.</span>
@@ -638,7 +655,7 @@ function App() {
             className="billing-package"
             type="button"
             key={product.id}
-            disabled={Boolean(buyingPackageId) || !authToken}
+            disabled={Boolean(buyingPackageId) || !authToken || !billing?.paymentsEnabled}
             onClick={() => buyCredits(product.id)}
           >
             <span className="billing-package-name">{product.name}</span>
