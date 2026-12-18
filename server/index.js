@@ -49,7 +49,7 @@ configureBilling({
 });
 
 const CREDIT_PACKAGES = [
-  { id: 'starter', name: 'Starter', credits: 5, stars: 50, description: '5 VibePhoto generations' },
+  { id: 'starter', name: 'Starter', credits: 5, stars: 60, description: '5 VibePhoto generations' },
   { id: 'plus', name: 'Popular', credits: 15, stars: 120, description: '15 VibePhoto generations' },
   { id: 'pro', name: 'Best value', credits: 40, stars: 280, description: '40 VibePhoto generations' }
 ];
