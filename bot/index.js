@@ -328,7 +328,12 @@ async function generateImage(prompt, imageData = null) {
   if (!response.ok) {
     const details = polzaErrorDetails(job);
     console.error('[polza] generation request rejected', { model: MODEL, httpStatus: response.status, ...details });
-    throw new Error(details.message || `Image service error (${response.status}).`);
+    const error = new Error(details.message || `Image service error (${response.status}).`);
+    error.status = response.status;
+    error.code = details.code || undefined;
+    error.reason = details.reason || undefined;
+    error.raw = details.raw || undefined;
+    throw error;
   }
   if (!job.id) {
     const direct = extractImageUrl(job);
@@ -345,7 +350,11 @@ async function generateImage(prompt, imageData = null) {
     if (['failed','cancelled','canceled'].includes(statusOf(job))) {
       const details = polzaErrorDetails(job);
       console.error('[polza] generation job failed', { model: MODEL, jobId: job.id, ...details });
-      throw new Error(details.message || 'The image could not be generated.');
+      const error = new Error(details.message || 'The image could not be generated.');
+      error.code = details.code || undefined;
+      error.reason = details.reason || undefined;
+      error.raw = details.raw || undefined;
+      throw error;
     }
     await new Promise(resolve => setTimeout(resolve, 4000));
     response = await fetchStage('polza job status', `${POLZA}/media/${encodeURIComponent(job.id)}`, { headers: { Authorization: `Bearer ${POLZA_KEY}` } }, 2);
@@ -359,6 +368,42 @@ async function generateImage(prompt, imageData = null) {
   }
   throw new Error('Generation is taking too long. Please try again.');
 }
+
+function isProviderRateLimitError(error) {
+  const details = [
+    error?.message,
+    error?.code,
+    error?.reason,
+    error?.raw,
+    error?.cause?.message
+  ].filter(Boolean).join(' ').toLowerCase();
+
+  return Number(error?.status) === 429 ||
+    /429|rate.?limit|too many requests|provider.{0,30}limit|limit.{0,30}requests|лимит.{0,30}запрос|запрос.{0,30}лимит/i.test(details);
+}
+
+async function generateImageWithRetry(prompt, imageData = null) {
+  const retryDelays = [5000, 15000];
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await generateImage(prompt, imageData);
+    } catch (error) {
+      if (!isProviderRateLimitError(error) || attempt >= retryDelays.length) {
+        throw error;
+      }
+
+      const delay = retryDelays[attempt];
+      console.warn('[polza] Gemini provider rate limit; retrying after delay', {
+        model: MODEL,
+        retry: attempt + 1,
+        delayMs: delay
+      });
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+}
+
 async function downloadGeneratedImage(url) {
   const response = await fetchStage('polza image download', url, {}, 3);
   if (!response.ok) throw new Error(`Could not download the generated image (${response.status}).`);
@@ -477,7 +522,7 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
     if (billingEnabled && !reservationId) throw new Error('The billing service did not return a generation reservation.');
 
     await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
-    const imageUrl = await generateImage(prompt.trim(), sourceImage);
+    const imageUrl = await generateImageWithRetry(prompt.trim(), sourceImage);
     const downloaded = await downloadGeneratedImage(imageUrl);
     session.lastImage = `data:${downloaded.mime};base64,${downloaded.bytes.toString('base64')}`;
     session.mode = 'edit';
