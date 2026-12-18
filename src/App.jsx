@@ -83,7 +83,7 @@ function App() {
   const [authStatus, setAuthStatus] = useState('loading');
   const [authError, setAuthError] = useState('');
   const [billing, setBilling] = useState(null);
-  const [billingStoreOpen, setBillingStoreOpen] = useState(() => { try { return new URLSearchParams(window.location.search).get('openBilling') === '1'; } catch { return false; } });
+  const [billingStoreOpen, setBillingStoreOpen] = useState(() => { try { const url = new URL(window.location.href); return url.pathname.replace(/\\/+$/, '') === '/buy' || url.searchParams.get('openBilling') === '1'; } catch { return false; } });
   const [billingLoading, setBillingLoading] = useState(false);
   const [buyingPackageId, setBuyingPackageId] = useState('');
   const [billingError, setBillingError] = useState('');
@@ -92,9 +92,11 @@ function App() {
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
-      if (url.searchParams.get('openBilling') !== '1') return;
+      const isBillingPath = url.pathname.replace(/\\/+$/, '') === '/buy';
+      if (url.searchParams.get('openBilling') !== '1' && !isBillingPath) return;
       url.searchParams.delete('openBilling');
-      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+      const pathname = isBillingPath ? '/' : url.pathname;
+      window.history.replaceState(window.history.state, '', `${pathname}${url.search}${url.hash}`);
     } catch {}
   }, []);
   useEffect(() => {
