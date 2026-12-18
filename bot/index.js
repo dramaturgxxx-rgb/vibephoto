@@ -274,8 +274,8 @@ async function generateImage(prompt, imageData = null) {
     ? `Edit the provided photo according to the user's instructions. Treat the uploaded image as the source image. Preserve the subject's identity, recognizable facial features, and natural appearance unless the user explicitly asks to change them. Make only the requested changes and keep all other important details consistent.\n\nANIMAL AND SCENE PRESERVATION: Unless the user explicitly asks to change or remove a particular animal, preserve every animal and pet already present in the source photo, including its species, count, appearance, position, pose, accessories, and interaction with the person. If the requested edit changes the person's appearance, clothing, or background, do not remove, replace, duplicate, crop out, or otherwise alter the pet. Also keep other meaningful scene details that the user did not ask to change.\n\nUser request: ${prompt}`
     : `Create a high-quality image from scratch based on this description. Follow the user's creative direction closely.\n\nUser request: ${prompt}`;
   const input = { prompt: fullPrompt, aspect_ratio: '3:4', image_resolution: '1K', max_images: 1 };
-  // Polza media expects each reference image as a direct image value (URL/data URI),
-  // not the { type: 'url', data: ... } wrapper used by other image APIs.
+  // Polza Media API requires typed image objects. Telegram photos are stored
+  // as data URIs, so explicitly mark them as base64 input.
   if (imageData) input.images = [{ type: 'base64', data: imageData }];
   let response = await fetchStage('polza generation request', `${POLZA}/media`, {
     method: 'POST', headers: { Authorization: `Bearer ${POLZA_KEY}`, 'Content-Type': 'application/json' },
