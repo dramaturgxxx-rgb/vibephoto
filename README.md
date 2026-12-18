@@ -51,7 +51,7 @@ These are the current values in `server/index.js`; review the prices before turn
 
 | Package | Credits | Price |
 | --- | ---: | ---: |
-| Starter | 5 | 50 Stars |
+| Starter | 5 | 60 Stars |
 | Popular | 15 | 120 Stars |
 | Best value | 40 | 280 Stars |
 
