@@ -46,7 +46,7 @@ const PENDING_GENERATION_KEY = 'vibephoto-pending-generation';
 const TELEGRAM_SESSION_KEY = 'vibephoto-telegram-session';
 const TELEGRAM_USER_ID_KEY = 'vibephoto-telegram-user-id';
 // Use the public BotHost API in production; keep relative /api requests for local Vite proxy.
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech' : '')).replace(/\\/+$/, '');
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech' : '')).replace(/\/+$/, '');
 function getClientId() { try { let id = localStorage.getItem(CLIENT_ID_KEY); if (!id) { id = crypto.randomUUID(); localStorage.setItem(CLIENT_ID_KEY, id); } return id; } catch { return crypto.randomUUID(); } }
 const CREATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
