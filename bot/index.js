@@ -248,7 +248,7 @@ function statusOf(job) { return String(job?.status || job?.data?.status || '').t
 async function getTelegramImage(fileId) {
   const file = await tg('getFile', { file_id: fileId });
   if (file.file_size && file.file_size > MAX_IMAGE_BYTES) throw new Error('Please send an image smaller than 15 MB.');
-  const response = await fetchStage('telegram photo download', `https://api.telegram.org/file/bot${TOKEN}/${file.file_path}`, {}, 2);
+  const response = await fetchStage('telegram photo download', `${TELEGRAM_FILE_API_BASE}/${file.file_path}`, {}, 2);
   if (!response.ok) throw new Error('Could not download that photo. Please try again.');
   const bytes = Buffer.from(await response.arrayBuffer());
   if (bytes.length > MAX_IMAGE_BYTES) throw new Error('Please send an image smaller than 15 MB.');
