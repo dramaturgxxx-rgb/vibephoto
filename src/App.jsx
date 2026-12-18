@@ -248,7 +248,7 @@ function App() {
       setBillingError(tx('Open VibePhoto from Telegram to connect your account.', 'Открой VibePhoto через Telegram, чтобы подключить аккаунт.'));
       return;
     }
-    if (!billing?.paymentsEnabled) {
+    if (!billing?.billingEnabled || !billing?.paymentsEnabled) {
       setBillingError(tx('Purchases are not enabled yet. We are completing the payment test first.', 'Покупка пока не включена. Сначала завершим проверку оплаты.'));
       return;
     }
@@ -629,7 +629,7 @@ function App() {
       <div className="language-switch"><button type="button" onClick={() => setLanguage('en')} aria-pressed={language === 'en'} className={language === 'en' ? 'language-active' : ''}>EN</button><button type="button" onClick={() => setLanguage('ru')} aria-pressed={language === 'ru'} className={language === 'ru' ? 'language-active' : ''}>RU</button></div>
       <button className="balance-pill" onClick={() => { setBillingError(''); setBillingStoreOpen(true); if (authToken && !billing) void refreshBilling(); }}>
         <Sparkles size={15} />
-        <span>{billingLoading ? tx('Loading…', 'Загрузка…') : billing?.owner ? tx('Unlimited', 'Безлимит') : billing?.freeAvailable ? tx('1 Free', '1 бесплатно') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Balance', 'Баланс')}</span>
+        <span>{billingLoading ? tx('Loading…', 'Загрузка…') : billing?.owner ? tx('Unlimited', 'Безлимит') : !billing?.billingEnabled ? tx('Free preview', 'Бесплатный режим') : billing?.freeAvailable ? tx('1 Free', '1 бесплатно') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Balance', 'Баланс')}</span>
         <Plus size={15} />
       </button>
     </header>
@@ -646,7 +646,8 @@ function App() {
             : billing
               ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
-        {billing && !billing.owner && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
+        {billing && !billing.owner && !billing.billingEnabled && <p className="billing-message">{tx('Billing is not active yet. Generations continue in free preview mode while the payment setup is tested.', 'Учёт кредитов пока не включён. Генерации работают в бесплатном режиме, пока мы проверяем оплату.')}</p>}
+        {billing && !billing.owner && billing.billingEnabled && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
         {!billing?.owner && billing && !billing.termsAccepted && <div className="billing-terms-group">
           <label className="billing-terms-check">
             <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
