@@ -254,6 +254,21 @@ async function getTelegramImage(fileId) {
   if (bytes.length > MAX_IMAGE_BYTES) throw new Error('Please send an image smaller than 15 MB.');
   return `data:image/jpeg;base64,${bytes.toString('base64')}`;
 }
+function polzaErrorDetails(payload) {
+  const error = payload?.error && typeof payload.error === 'object'
+    ? payload.error
+    : (payload?.data?.error && typeof payload.data.error === 'object' ? payload.data.error : {});
+  const metadata = error.metadata || payload?.metadata || payload?.data?.metadata || {};
+  return {
+    code: error.code || payload?.code || payload?.data?.code || null,
+    message: error.message || (typeof payload?.error === 'string' ? payload.error : '') || payload?.message || payload?.data?.message || null,
+    traceId: error.trace_id || error.traceId || payload?.trace_id || payload?.traceId || payload?.data?.trace_id || null,
+    provider: metadata.provider_name || metadata.provider || null,
+    reason: metadata.reason || null,
+    raw: metadata.raw || null
+  };
+}
+
 async function generateImage(prompt, imageData = null) {
   const fullPrompt = imageData
     ? `Edit the provided photo according to the user's instructions. Treat the uploaded image as the source image. Preserve the subject's identity, recognizable facial features, and natural appearance unless the user explicitly asks to change them. Make only the requested changes and keep all other important details consistent.\n\nANIMAL AND SCENE PRESERVATION: Unless the user explicitly asks to change or remove a particular animal, preserve every animal and pet already present in the source photo, including its species, count, appearance, position, pose, accessories, and interaction with the person. If the requested edit changes the person's appearance, clothing, or background, do not remove, replace, duplicate, crop out, or otherwise alter the pet. Also keep other meaningful scene details that the user did not ask to change.\n\nUser request: ${prompt}`
@@ -267,7 +282,11 @@ async function generateImage(prompt, imageData = null) {
     body: JSON.stringify({ model: MODEL, async: true, input })
   });
   let job = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(job.error?.message || job.message || `Image service error (${response.status}).`);
+  if (!response.ok) {
+    const details = polzaErrorDetails(job);
+    console.error('[polza] generation request rejected', { model: MODEL, httpStatus: response.status, ...details });
+    throw new Error(details.message || `Image service error (${response.status}).`);
+  }
   if (!job.id) {
     const direct = extractImageUrl(job);
     if (direct) return direct;
@@ -280,10 +299,19 @@ async function generateImage(prompt, imageData = null) {
       if (url) return url;
       throw new Error('The image service finished but returned no image link.');
     }
-    if (['failed','cancelled','canceled'].includes(statusOf(job))) throw new Error(job.error?.message || job.data?.error?.message || job.message || 'The image could not be generated.');
+    if (['failed','cancelled','canceled'].includes(statusOf(job))) {
+      const details = polzaErrorDetails(job);
+      console.error('[polza] generation job failed', { model: MODEL, jobId: job.id, ...details });
+      throw new Error(details.message || 'The image could not be generated.');
+    }
     await new Promise(resolve => setTimeout(resolve, 4000));
     response = await fetchStage('polza job status', `${POLZA}/media/${encodeURIComponent(job.id)}`, { headers: { Authorization: `Bearer ${POLZA_KEY}` } }, 2);
-    if (!response.ok) throw new Error(`Could not check generation status (${response.status}).`);
+    if (!response.ok) {
+      const failure = await response.json().catch(() => ({}));
+      const details = polzaErrorDetails(failure);
+      console.error('[polza] generation status request failed', { model: MODEL, jobId: job.id, httpStatus: response.status, ...details });
+      throw new Error(details.message || `Could not check generation status (${response.status}).`);
+    }
     job = await response.json().catch(() => ({}));
   }
   throw new Error('Generation is taking too long. Please try again.');
