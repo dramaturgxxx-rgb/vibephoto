@@ -1294,7 +1294,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req);
       const telegramUser = getTelegramSession(req);
       if (!BILLING_ENFORCEMENT_ENABLED) {
-        const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+        const hasBearer = /^Bearer\s+/i.test(String(req.headers.authorization || ''));
         if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
         const legacyClientId = telegramUser ? `telegram:${telegramUser.id}` : String(body.clientId || '');
         if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(legacyClientId)) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
