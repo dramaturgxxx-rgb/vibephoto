@@ -87,6 +87,7 @@ function App() {
   const [billingLoading, setBillingLoading] = useState(false);
   const [buyingPackageId, setBuyingPackageId] = useState('');
   const [billingError, setBillingError] = useState('');
+  const [termsChecked, setTermsChecked] = useState(false);
   const [language, setLanguage] = useState(() => { try { return localStorage.getItem('vibephoto-language') || 'en'; } catch { return 'en'; } });
   useEffect(() => {
     let active = true;
@@ -243,6 +244,26 @@ function App() {
     setBuyingPackageId(packageId);
     setBillingError('');
     try {
+      if (!billing?.termsAccepted) {
+        if (!termsChecked) {
+          throw new Error(tx('Please read and accept the Terms of Use before purchasing.', 'Перед покупкой прочитай и прими Условия использования.'));
+        }
+        const termsResponse = await fetch(`${API_BASE_URL}/api/billing/accept-terms`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`
+          },
+          body: JSON.stringify({ accepted: true, version: billing?.termsVersion || '2026-12-18' }),
+          cache: 'no-store'
+        });
+        const termsPayload = await termsResponse.json().catch(() => ({}));
+        if (!termsResponse.ok || !termsPayload.termsAccepted) {
+          throw new Error(termsPayload.error || tx('Could not save acceptance of the Terms of Use.', 'Не удалось сохранить принятие Условий использования.'));
+        }
+        setBilling((previous) => previous ? { ...previous, termsAccepted: true } : previous);
+        setTermsChecked(false);
+      }
       const response = await fetch(`${API_BASE_URL}/api/billing/invoice`, {
         method: 'POST',
         headers: {
@@ -608,6 +629,10 @@ function App() {
             : billing
               ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
+        {!billing?.owner && billing && !billing.termsAccepted && <label className="billing-terms-check">
+          <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
+          <span>{tx('I have read and agree to the', 'Я прочитал(а) и принимаю')} <a href="/terms.html" target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}>{tx('Terms of Use', 'Условия использования')}</a>.</span>
+        </label>}
         {billing?.owner ? null : <div className="billing-packages">
           {(Array.isArray(billing?.packages) ? billing.packages : []).map((product) => <button
             className="billing-package"
