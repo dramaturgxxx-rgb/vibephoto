@@ -276,7 +276,7 @@ async function generateImage(prompt, imageData = null) {
   const input = { prompt: fullPrompt, aspect_ratio: '3:4', image_resolution: '1K', max_images: 1 };
   // Polza media expects each reference image as a direct image value (URL/data URI),
   // not the { type: 'url', data: ... } wrapper used by other image APIs.
-  if (imageData) input.images = [imageData];
+  if (imageData) input.images = [{ type: 'base64', data: imageData }];
   let response = await fetchStage('polza generation request', `${POLZA}/media`, {
     method: 'POST', headers: { Authorization: `Bearer ${POLZA_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: MODEL, async: true, input })
