@@ -19,6 +19,7 @@ function loadEnv() {
 loadEnv();
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const OWNER_TELEGRAM_ID = String(process.env.VIBEPHOTO_OWNER_TELEGRAM_ID || '').trim();
 const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
 const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
@@ -78,7 +79,7 @@ async function tg(method, payload = {}, retries = 0) {
   return data.result;
 }
 
-async function callBillingApi(endpoint, body) {
+async function callBillingApi(endpoint, body, retries = 0) {
   const response = await fetchStage(`VibePhoto billing ${endpoint}`, `${VIBEPHOTO_API_URL}${endpoint}`, {
     method: 'POST',
     headers: {
@@ -87,7 +88,7 @@ async function callBillingApi(endpoint, body) {
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(7000)
-  }, 0);
+  }, retries);
   const data = await response.json().catch(() => ({}));
   return { response, data };
 }
@@ -107,11 +108,30 @@ async function settleChatGeneration(reservationId, succeeded) {
   }
 }
 
+async function forwardPaymentSupport(message, chatId, userId) {
+  if (!OWNER_TELEGRAM_ID || !/^\\d+$/.test(OWNER_TELEGRAM_ID)) {
+    return sendText(chatId, 'Payment support is not configured yet. Please try again later.');
+  }
+  const username = message.from?.username ? `@${message.from.username}` : 'no username';
+  const displayName = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ') || 'Telegram user';
+  const details = String(message.text || message.caption || 'Payment receipt or attachment sent.').slice(0, 3000);
+  await sendText(OWNER_TELEGRAM_ID, `💳 VibePhoto payment support request\\nFrom: ${displayName} (${username})\\nTelegram ID: ${userId}\\nChat ID: ${chatId}\\n\\n${details}`);
+  if (message.message_id && (message.photo?.length || message.document)) {
+    await tg('forwardMessage', {
+      chat_id: OWNER_TELEGRAM_ID,
+      from_chat_id: chatId,
+      message_id: message.message_id
+    });
+  }
+  return sendText(chatId, '✅ Your message has been sent to VibePhoto support. Please keep your Telegram payment receipt until the issue is resolved.');
+}
+
 async function handlePreCheckout(query) {
   let approved = false;
   let errorMessage = 'Не удалось проверить заказ. Закрой счёт и попробуй ещё раз.';
   try {
     const { response, data } = await callBillingApi('/api/billing/pre-checkout', {
+      queryId: query.id,
       payload: query.invoice_payload,
       telegramUserId: String(query.from?.id || ''),
       currency: query.currency,
@@ -140,7 +160,7 @@ async function handleSuccessfulPayment(message) {
       totalAmount: payment.total_amount,
       chargeId: payment.telegram_payment_charge_id,
       providerChargeId: payment.provider_payment_charge_id || ''
-    });
+    }, 2);
     if (!response.ok || !data.ok) {
       console.error('[billing] Successful Telegram payment was not credited:', data.error || response.status);
       await sendText(message.chat.id, '✅ Telegram сообщил об оплате, но баланс пока не обновился. Не оплачивай повторно — напиши в поддержку через этот чат.');
@@ -470,7 +490,22 @@ async function handleUpdate(update) {
   if (text.startsWith('/edit')) { const session = getSession(userId); if (!session.lastImage) return sendText(chatId, 'There is no current image to edit. Send a photo first.'); session.mode = 'edit'; return sendText(chatId, '✏️ Edit mode is on. Describe the changes you want.'); }
   if (text.startsWith('/reset') || text.startsWith('/cancel')) { sessions.set(userId, { mode: 'create', pendingImage: null, lastImage: null, busy: false }); return sendText(chatId, '🧹 Current image cleared. Send a prompt or a new photo to start again.'); }
   if (text.startsWith('/help')) return handleCallback({ id: '0', message, from: message.from, data: 'help' });
+  if (text.startsWith('/terms')) return sendText(chatId, `VibePhoto Terms of Use / Условия использования:\\n${STUDIO_URL}/terms.html`);
+  if (text.startsWith('/paysupport')) {
+    if (!OWNER_TELEGRAM_ID || !/^\\d+$/.test(OWNER_TELEGRAM_ID)) {
+      return sendText(chatId, 'Payment support is not configured yet. Please try again later.');
+    }
+    getSession(userId).paymentSupportPending = true;
+    return sendText(chatId, '💳 Describe your payment issue or send a Telegram Stars receipt in your next message. Our support team will receive it here.');
+  }
   if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
+
+  if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
+  const supportSession = getSession(userId);
+  if (supportSession.paymentSupportPending) {
+    supportSession.paymentSupportPending = false;
+    return forwardPaymentSupport(message, chatId, userId);
+  }
   if (message.photo?.length) return handlePhoto(message);
   if (text.trim()) {
     const session = getSession(userId);
@@ -499,6 +534,9 @@ await tg('setMyCommands', { commands: [
   { command: 'new', description: 'Start a completely new creation' },
   { command: 'edit', description: 'Edit the latest image' },
   { command: 'reset', description: 'Clear the current image' },
+  { command: 'buy', description: 'View balance and buy credits' },
+  { command: 'terms', description: 'VibePhoto terms of use' },
+  { command: 'paysupport', description: 'Payment support' },
   { command: 'help', description: 'How to use VibePhoto' }
 ]}).catch(error => console.warn('[telegram] Could not register bot commands:', error.message));
 void syncSavedCreationsToStudio();
