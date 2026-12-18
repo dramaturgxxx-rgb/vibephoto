@@ -25,6 +25,7 @@ const OWNER_TELEGRAM_ID = String(process.env.VIBEPHOTO_OWNER_TELEGRAM_ID || '').
 const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
 const STUDIO_URL = process.env.VIBEPHOTO_STUDIO_URL || 'https://vibephoto.dramaturgxxx.workers.dev';
+const STUDIO_BILLING_URL = `${STUDIO_URL}${STUDIO_URL.includes('?') ? '&' : '?'}openBilling=1`;
 const STUDIO_BUTTON = '🌐 VibePhoto Studio';
 const STUDIO_MENU_BUTTON = { type: 'web_app', text: 'VibePhoto Studio', web_app: { url: STUDIO_URL } };
 const BOT_ACTIONS_KEYBOARD = {
@@ -464,7 +465,7 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
         return sendText(
           chatId,
           '🎟 Your free generation has already been used. Open VibePhoto Studio to buy credits. Your credit balance is shared between the chat and Studio.',
-          { inline_keyboard: [[{ text: '🛍 Buy credits in VibePhoto Studio', web_app: { url: STUDIO_URL } }]] }
+          { inline_keyboard: [[{ text: '🛍 Buy credits in VibePhoto Studio', web_app: { url: STUDIO_BILLING_URL } }]] }
         );
       }
       throw new Error(billingData.error || billingData.message || 'Could not check your VibePhoto balance.');
@@ -571,7 +572,7 @@ async function handleUpdate(update) {
     getSession(userId).paymentSupportPending = true;
     return sendText(chatId, '💳 Describe your payment issue or send a Telegram Stars receipt in your next message. Our support team will receive it here.');
   }
-  if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_URL } }]] });
+  if (text.startsWith('/buy') || text.startsWith('/balance')) return sendText(chatId, 'Open VibePhoto Studio to see your shared balance and buy credits. Your balance works in both the chat and Studio.', { inline_keyboard: [[{ text: '🛍 Balance & Buy Credits', web_app: { url: STUDIO_BILLING_URL } }]] });
   const supportSession = getSession(userId);
   if (supportSession.paymentSupportPending) {
     supportSession.paymentSupportPending = false;
