@@ -401,8 +401,9 @@ async function runPrompt(chatId, session, prompt, userId = chatId) {
       }
       throw new Error(billingData.error || billingData.message || 'Could not check your VibePhoto balance.');
     }
+    const billingEnabled = billingData.billingEnabled === true;
     reservationId = String(billingData.reservationId || '');
-    if (!reservationId) throw new Error('The billing service did not return a generation reservation.');
+    if (billingEnabled && !reservationId) throw new Error('The billing service did not return a generation reservation.');
 
     await sendText(chatId, sourceImage ? '✨ Editing your photo… I’m keeping the original subject recognizable.' : '✨ Creating your image… This may take a minute or two.');
     const imageUrl = await generateImage(prompt.trim(), sourceImage);
