@@ -1588,8 +1588,16 @@ button {
   accent-color: #9b7bea;
 }
 
-.billing-terms-check a {
+.billing-terms-group {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.billing-terms-link {
+  margin-left: 26px;
   color: #c4b5fd;
+  font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
