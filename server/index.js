@@ -55,6 +55,7 @@ const CREDIT_PACKAGES = [
 ];
 const BILLING_ORDER_TTL_MS = 60 * 60 * 1000;
 const BILLING_TERMS_VERSION = '2026-12-18';
+const BILLING_ENFORCEMENT_ENABLED = String(process.env.VIBEPHOTO_BILLING_ENABLED || '').toLowerCase() === 'true';
 const BILLING_PAYMENTS_ENABLED = String(process.env.VIBEPHOTO_PAYMENTS_ENABLED || '').toLowerCase() === 'true';
 
 let jobsWriteQueue = Promise.resolve();
@@ -129,7 +130,7 @@ async function telegramBotApi(method, payload) {
 }
 
 async function createCreditInvoice(telegramUserId, packageId) {
-  if (!BILLING_PAYMENTS_ENABLED) {
+  if (!BILLING_ENFORCEMENT_ENABLED || !BILLING_PAYMENTS_ENABLED) {
     throw Object.assign(new Error('Покупка кредитов пока не включена. Сначала завершим проверку оплаты.'), { status: 503 });
   }
   const product = CREDIT_PACKAGES.find((item) => item.id === packageId);
@@ -277,7 +278,7 @@ async function checkPreCheckout(payload, telegramUserId, currency, totalAmount, 
   return updateBilling((data) => {
     const order = data.orders[String(payload || '')];
     const valid = Boolean(
-      BILLING_PAYMENTS_ENABLED &&
+      BILLING_ENFORCEMENT_ENABLED && BILLING_PAYMENTS_ENABLED &&
       order &&
       order.status === 'pending' &&
       order.telegramUserId === String(telegramUserId || '') &&
@@ -1188,7 +1189,8 @@ const server = http.createServer(async (req, res) => {
       packages: CREDIT_PACKAGES,
       termsAccepted: account.termsAcceptedVersion === BILLING_TERMS_VERSION,
       termsVersion: BILLING_TERMS_VERSION,
-      paymentsEnabled: BILLING_PAYMENTS_ENABLED
+      billingEnabled: BILLING_ENFORCEMENT_ENABLED,
+      paymentsEnabled: BILLING_ENFORCEMENT_ENABLED && BILLING_PAYMENTS_ENABLED
     });
   }
 
@@ -1263,9 +1265,12 @@ const server = http.createServer(async (req, res) => {
     if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
     try {
       const body = await readBody(req);
+      if (!BILLING_ENFORCEMENT_ENABLED) {
+        return json(res, 200, { ok: true, billingEnabled: false, reservationId: null, owner: false });
+      }
       const result = await reserveGenerationCredit(body.telegramUserId, 'telegram-chat', String(body.requestId || randomUUID()));
-      if (!result.ok) return json(res, 402, { ...result, message: 'Бесплатная генерация уже использована. Открой VibePhoto Studio и пополни баланс кредитов.' });
-      return json(res, 200, result);
+      if (!result.ok) return json(res, 402, { ...result, billingEnabled: true, message: 'Бесплатная генерация уже использована. Открой VibePhoto Studio и пополни баланс кредитов.' });
+      return json(res, 200, { ...result, billingEnabled: true });
     } catch (error) {
       console.error('[billing] Telegram generation reservation failed:', error.message);
       return json(res, 500, { ok: false, error: 'Не удалось проверить баланс. Попробуй ещё раз.' });
@@ -1288,6 +1293,14 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readBody(req);
       const telegramUser = getTelegramSession(req);
+      if (!BILLING_ENFORCEMENT_ENABLED) {
+        const hasBearer = /^Bearer\\s+/i.test(String(req.headers.authorization || ''));
+        if (hasBearer && !telegramUser) return json(res, 401, { error: 'Сессия истекла. Открой VibePhoto через Telegram ещё раз.' });
+        const legacyClientId = telegramUser ? `telegram:${telegramUser.id}` : String(body.clientId || '');
+        if (!telegramUser && !/^[a-f0-9-]{36}$/i.test(legacyClientId)) return json(res, 400, { error: 'Не удалось определить галерею пользователя.' });
+        const legacyResult = await generatePhoto({ ...body, clientId: legacyClientId });
+        return json(res, legacyResult.jobId ? 202 : 200, legacyResult);
+      }
       if (!telegramUser) return json(res, 401, { error: 'Открой Studio через Telegram, чтобы использовать бесплатную попытку или купленные кредиты.' });
       const clientId = `telegram:${telegramUser.id}`;
       const reservation = await reserveGenerationCredit(telegramUser.id, 'studio', randomUUID());
