@@ -641,14 +641,16 @@ function App() {
         <h2>{billingLoading ? tx('Loading balance…', 'Загружаем баланс…') : billing?.owner ? tx('Unlimited access', 'Безлимитный доступ') : billing ? `${billing.credits || 0} ${tx('credits', 'кредитов')}` : tx('Connect your account', 'Подключи аккаунт')}</h2>
         {billing?.owner
           ? <p className="billing-description">{tx('Owner access is unlimited. Generations in Telegram chat and Studio do not use credits.', 'У владельца безлимитный доступ. Генерации в чате и Studio не расходуют кредиты.')}</p>
-          : billing?.freeAvailable
+          : billing && !billing.billingEnabled
+            ? <p className="billing-description">{tx('Free preview is active while we prepare payments. Your normal generation experience is unchanged.', 'Сейчас доступен бесплатный режим на время подготовки оплаты. Генерация работает по прежним правилам.')}</p>
+            : billing?.freeAvailable
             ? <p className="billing-description">{tx('Your one free generation is available. You can use it in the chat or in Studio — the same account balance is shared.', 'Тебе доступна одна бесплатная генерация. Используй её в чате или Studio — баланс общий.')}</p>
             : billing
               ? <p className="billing-description">{tx('Your free generation has been used. Choose a package to continue creating.', 'Бесплатная генерация использована. Выбери пакет, чтобы продолжить создавать фото.')}</p>
               : <p className="billing-description">{tx('Open VibePhoto Studio from the Telegram bot to connect your Telegram account and view your balance.', 'Открой VibePhoto Studio через Telegram-бота, чтобы подключить аккаунт и увидеть баланс.')}</p>}
         {billing && !billing.owner && !billing.billingEnabled && <p className="billing-message">{tx('Billing is not active yet. Generations continue in free preview mode while the payment setup is tested.', 'Учёт кредитов пока не включён. Генерации работают в бесплатном режиме, пока мы проверяем оплату.')}</p>}
         {billing && !billing.owner && billing.billingEnabled && !billing.paymentsEnabled && <p className="billing-message">{tx('Purchases are temporarily disabled while the payment setup is being tested. Your free generation and current balance are still available.', 'Покупка временно отключена на время проверки платёжной системы. Бесплатная генерация и текущий баланс доступны.')}</p>}
-        {!billing?.owner && billing && !billing.termsAccepted && <div className="billing-terms-group">
+        {billing?.billingEnabled && !billing?.owner && billing && !billing.termsAccepted && <div className="billing-terms-group">
           <label className="billing-terms-check">
             <input type="checkbox" checked={termsChecked} onChange={(event) => setTermsChecked(event.target.checked)} />
             <span>{tx('I have read and agree to the Terms of Use.', 'Я прочитал(а) и принимаю Условия использования.')}</span>
