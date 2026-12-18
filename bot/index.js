@@ -539,6 +539,7 @@ await tg('setMyCommands', { commands: [
   { command: 'buy', description: 'View balance and buy credits' },
   { command: 'terms', description: 'VibePhoto terms of use' },
   { command: 'paysupport', description: 'Payment support' },
+  { command: 'myid', description: 'Show your Telegram ID for owner setup' },
   { command: 'help', description: 'How to use VibePhoto' }
 ]}).catch(error => console.warn('[telegram] Could not register bot commands:', error.message));
 void syncSavedCreationsToStudio();
