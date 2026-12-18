@@ -175,11 +175,7 @@ async function startPolzaFallback(record, primaryFailure) {
     reason: getPolzaFailureInfo(primaryFailure, primaryFailure?.httpStatus || null)
   });
 
-  const submitted = await submitPolzaTask(record, fallbackModel, record.generationInput);
-  if (submitted.completed) {
-    await completePolzaJob(record, submitted.imageUrl, fallbackModel);
-  }
-  return submitted;
+  return submitPolzaTask(record, fallbackModel, record.generationInput);
 }
 
 async function failPolzaJob(record, message, status = 'failed') {
@@ -221,7 +217,10 @@ async function resumePolzaJob(record) {
           try {
             const fallback = await startPolzaFallback(record, data);
             if (fallback) {
-              if (fallback.completed) return;
+              if (fallback.completed) {
+                await completePolzaJob(record, fallback.imageUrl, fallback.model);
+                return;
+              }
               polzaTaskId = fallback.taskId;
               failures = 0;
               continue;
