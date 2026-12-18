@@ -53,6 +53,7 @@ const CREDIT_PACKAGES = [
   { id: 'pro', name: 'Best value', credits: 40, stars: 280, description: '40 VibePhoto generations' }
 ];
 const BILLING_ORDER_TTL_MS = 60 * 60 * 1000;
+const BILLING_TERMS_VERSION = '2026-12-18';
 
 let jobsWriteQueue = Promise.resolve();
 
@@ -135,6 +136,10 @@ async function createCreditInvoice(telegramUserId, packageId) {
   const orderId = randomUUID();
   const invoicePayload = `vibephoto_${orderId}`;
   await updateBilling((data) => {
+    const account = getBillingAccount(data, telegramUserId);
+    if (account.termsAcceptedVersion !== BILLING_TERMS_VERSION) {
+      throw Object.assign(new Error('Перед покупкой нужно принять Условия использования.'), { status: 412 });
+    }
     data.orders[invoicePayload] = {
       id: orderId,
       payload: invoicePayload,
@@ -263,21 +268,25 @@ async function settleGenerationCredit(reservationId, succeeded) {
   });
 }
 
-async function checkPreCheckout(payload, telegramUserId, currency, totalAmount) {
-  const data = await readBilling();
-  const order = data.orders[String(payload || '')];
-  const valid = Boolean(
-    order &&
-    order.status === 'pending' &&
-    order.telegramUserId === String(telegramUserId || '') &&
-    order.currency !== 'invalid' &&
-    currency === 'XTR' &&
-    Number(totalAmount) === Number(order.stars) &&
-    Number(order.expiresAt) > Date.now()
-  );
-  return valid
-    ? { ok: true }
-    : { ok: false, error: 'Счёт устарел или не соответствует заказу. Закрой его и создай новый.' };
+async function checkPreCheckout(payload, telegramUserId, currency, totalAmount, queryId) {
+  return updateBilling((data) => {
+    const order = data.orders[String(payload || '')];
+    const valid = Boolean(
+      order &&
+      order.status === 'pending' &&
+      order.telegramUserId === String(telegramUserId || '') &&
+      currency === 'XTR' &&
+      Number(totalAmount) === Number(order.stars) &&
+      Number(order.expiresAt) > Date.now()
+    );
+    if (!valid) {
+      return { ok: false, error: 'Счёт устарел или не соответствует заказу. Закрой его и создай новый.' };
+    }
+    order.status = 'pre_checkout';
+    order.preCheckoutQueryId = String(queryId || '');
+    order.preCheckoutAt = Date.now();
+    return { ok: true };
+  });
 }
 
 async function confirmStarPayment({ payload, telegramUserId, currency, totalAmount, chargeId, providerChargeId }) {
@@ -299,7 +308,7 @@ async function confirmStarPayment({ payload, telegramUserId, currency, totalAmou
     }
 
     const order = data.orders[invoicePayload];
-    if (!order || order.telegramUserId !== userId || order.status !== 'pending' ||
+    if (!order || order.telegramUserId !== userId || order.status !== 'pre_checkout' ||
         currency !== 'XTR' || Number(totalAmount) !== Number(order.stars)) {
       return { ok: false, error: 'payment_does_not_match_order' };
     }
@@ -1167,7 +1176,36 @@ const server = http.createServer(async (req, res) => {
     const user = getTelegramSession(req);
     if (!user) return json(res, 401, { error: 'Открой VibePhoto через Telegram, чтобы увидеть баланс.' });
     const snapshot = await updateBilling((data) => makeBillingSnapshot(data, user.id));
-    return json(res, 200, { ...snapshot, packages: CREDIT_PACKAGES });
+    const account = await readBilling().then((data) => getBillingAccount(data, user.id));
+    return json(res, 200, {
+      ...snapshot,
+      packages: CREDIT_PACKAGES,
+      termsAccepted: account.termsAcceptedVersion === BILLING_TERMS_VERSION,
+      termsVersion: BILLING_TERMS_VERSION
+    });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/billing/accept-terms') {
+    const user = getTelegramSession(req);
+    if (!user) return json(res, 401, { error: 'Открой VibePhoto через Telegram, чтобы принять условия.' });
+    try {
+      const body = await readBody(req);
+      if (String(body.version || '') !== BILLING_TERMS_VERSION || body.accepted !== true) {
+        return json(res, 400, { error: 'Не удалось сохранить принятие условий.' });
+      }
+      const acceptedAt = Date.now();
+      await updateBilling((data) => {
+        const account = getBillingAccount(data, user.id);
+        account.termsAcceptedVersion = BILLING_TERMS_VERSION;
+        account.termsAcceptedAt = acceptedAt;
+        account.updatedAt = acceptedAt;
+        return true;
+      });
+      return json(res, 200, { ok: true, termsAccepted: true, termsVersion: BILLING_TERMS_VERSION });
+    } catch (error) {
+      console.error('[billing] Terms acceptance failed:', error.message);
+      return json(res, 500, { error: 'Не удалось сохранить принятие условий. Попробуй ещё раз.' });
+    }
   }
 
   if (req.method === 'POST' && url.pathname === '/api/billing/invoice') {
@@ -1186,7 +1224,7 @@ const server = http.createServer(async (req, res) => {
     if (!hasTelegramBotAuthorization(req)) return json(res, 401, { ok: false, error: 'Unauthorized.' });
     try {
       const body = await readBody(req);
-      const result = await checkPreCheckout(body.payload, body.telegramUserId, body.currency, body.totalAmount);
+      const result = await checkPreCheckout(body.payload, body.telegramUserId, body.currency, body.totalAmount, body.queryId);
       return json(res, 200, result);
     } catch (error) {
       console.error('[billing] pre-checkout verification failed:', error.message);
