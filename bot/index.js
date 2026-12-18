@@ -118,7 +118,7 @@ async function forwardPaymentSupport(message, chatId, userId) {
   const displayName = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(' ') || 'Telegram user';
   const details = String(message.text || message.caption || 'Payment receipt or attachment sent.').slice(0, 3000);
   await sendText(OWNER_TELEGRAM_ID, `💳 VibePhoto payment support request\nFrom: ${displayName} (${username})\nTelegram ID: ${userId}\nChat ID: ${chatId}\n\n${details}`);
-  if (message.message_id && (message.photo?.length || message.document)) {
+  if (message.message_id) {
     await tg('forwardMessage', {
       chat_id: OWNER_TELEGRAM_ID,
       from_chat_id: chatId,
