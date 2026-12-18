@@ -57,17 +57,29 @@ button {
 }
 
 .balance-pill {
-  border: 1px solid #393044;
-  background: #211c2c;
-  color: #d7c8ff;
+  border: 1px solid rgba(196, 181, 253, 0.6);
+  background: linear-gradient(135deg, #7c4dde 0%, #5934a8 100%);
+  color: #fff;
   border-radius: 30px;
-  padding: 9px 13px;
+  padding: 10px 16px;
+  min-height: 42px;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 5px 18px rgba(111, 69, 190, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
+.balance-pill:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 7px 22px rgba(111, 69, 190, 0.38);
+}
+.balance-pill:active { transform: translateY(0); }
 
 .main-content {
   padding: 35px 34px;
@@ -960,7 +972,7 @@ button {
 .orbit-two { inset:15px; border-right-color:#8b5cf6; border-bottom-color:transparent; animation:generating-spin 3s linear infinite reverse; }
 .sparkle-a { top:15px; right:18px; }
 .sparkle-b { bottom:18px; left:14px; }
-@media (max-width:420px) { .topbar { gap:8px; } .brand { font-size:19px; gap:7px; } .brand-icon { width:31px; height:31px; } .balance-pill { padding:8px 9px; gap:5px; font-size:11px; } .nav-item { font-size:9px; } .nav-item svg { width:19px; height:19px; } }
+@media (max-width:420px) { .topbar { gap:8px; } .brand { font-size:19px; gap:7px; } .brand-icon { width:31px; height:31px; } .balance-pill { padding:8px 10px; min-height:38px; gap:5px; font-size:10px; } .nav-item { font-size:9px; } .nav-item svg { width:19px; height:19px; } }
 
 /* VIBEPHOTO TEMPLATE CATALOG — approved 4:5 previews */
 .template-image {
