@@ -578,7 +578,34 @@ async function handleCallback(query) {
   await tg('answerCallbackQuery', { callback_query_id: query.id }).catch(() => {});
   if (data === 'home') return sendWelcome(chatId);
   if (data === 'create' || data === 'new_creation') { const session = getSession(String(query.from?.id || chatId)); session.mode = 'create'; session.pendingImage = null; session.lastImage = null; return sendText(chatId, '✨ Ready for a new image!\n\nType a description and send it to create an image from scratch, or send a photo with instructions to edit it. Your previous image will not be used.'); }
-  if (data === 'edit_current') { const session = getSession(String(query.from?.id || chatId)); if (!session.lastImage) return sendText(chatId, 'Send me a photo first, then describe what you want to change.'); session.mode = 'edit'; session.pendingImage = null; return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.'); }
+  if (data === 'edit_current') {
+    const session = getSession(String(query.from?.id || chatId));
+    const messagePhoto = query.message?.photo?.at(-1);
+
+    // Use the photo attached to the exact Telegram message whose button was pressed.
+    // This also survives bot restarts because the image is downloaded from Telegram,
+    // rather than relying on the in-memory session.lastImage value.
+    if (messagePhoto?.file_id) {
+      try {
+        const selectedImage = await getTelegramImage(messagePhoto.file_id);
+        session.mode = 'edit';
+        session.pendingImage = selectedImage;
+        session.lastImage = selectedImage;
+        return sendText(chatId, '✏️ I’ve selected the image above. Describe what you’d like to change.');
+      } catch (error) {
+        console.error('[telegram] could not load the image attached to Edit this image:', errorDetails(error));
+        return sendText(chatId, 'I couldn’t load that image from Telegram. Please send it again, then describe what you’d like to change.');
+      }
+    }
+
+    // Backward-compatible fallback for older non-photo buttons.
+    if (!session.lastImage) {
+      return sendText(chatId, 'Send me a photo first, then describe what you want to change.');
+    }
+    session.mode = 'edit';
+    session.pendingImage = null;
+    return sendText(chatId, '✏️ Edit mode is on. Describe the next change to your latest image.');
+  }
   if (data === 'help') return sendText(chatId, 'How to use VibePhoto:\n\n💬 *1. In the Telegram chat*\n• Create: type a description and send it.\n• Edit: send a photo with instructions in its caption, or send the photo first and instructions next.\n• Refine: after a result, describe the next change. Tap “New creation” before starting a separate image.\n\n🎨 *2. In VibePhoto Studio*\nOpen Studio from the button below the welcome message or the Telegram Menu. Browse ready-made templates, choose a look, upload a photo, and generate step by step.\n\n🖼 *My Creations* shows your saved images. With your Telegram account connected, chat and Studio creations are available in the shared gallery.', BOT_ACTIONS_KEYBOARD);
   if (data === 'reset_current') {
     sessions.set(String(query.from?.id || chatId), { mode: 'create', pendingImage: null, lastImage: null, busy: false });
