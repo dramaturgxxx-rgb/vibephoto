@@ -686,26 +686,86 @@ async function loadTemplatePreview(templatePreview) {
   return null;
 }
 
+function parsePolzaImageDataUrl(dataUrl) {
+  const value = String(dataUrl || '');
+  const separator = value.indexOf(';base64,');
+  if (!value.startsWith('data:image/') || separator < 0) {
+    throw new Error('Не удалось подготовить фотографию для генерации. Поддерживаются JPG, PNG и WEBP.');
+  }
+  const rawMime = value.slice(5, separator).toLowerCase();
+  const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+  if (!allowedMimes.has(rawMime)) {
+    throw new Error('Неподдерживаемый формат фотографии. Выбери JPG, PNG или WEBP.');
+  }
+  const mime = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+  const bytes = Buffer.from(value.slice(separator + 8).replace(/\\s+/g, ''), 'base64');
+  if (!bytes.length || bytes.length > 15 * 1024 * 1024) {
+    throw new Error('Фотография пустая или превышает ограничение 15 МБ. Выбери файл меньшего размера.');
+  }
+  return { bytes, mime };
+}
+
+async function uploadPolzaReferenceImage(bytes, mime, filename, externalUserId) {
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: mime }), filename);
+  form.append('storagePolicy', 'TEMP_UPLOAD');
+  if (externalUserId) form.append('externalUserId', String(externalUserId).slice(0, 128));
+
+  const response = await polzaRequest(`${POLZA_API}/storage/upload`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${process.env.POLZA_API_KEY}` },
+    body: form
+  }, 90000);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || !payload.url) {
+    const error = payload?.error && typeof payload.error === 'object' ? payload.error : {};
+    console.error('[polza] Studio reference upload failed', {
+      httpStatus: response.status,
+      mimeType: mime,
+      sizeBytes: bytes.length,
+      code: error.code || payload.code || null,
+      message: error.message || payload.message || null,
+      traceId: error.trace_id || error.traceId || payload.trace_id || null,
+      raw: error.metadata?.raw || payload.metadata?.raw || null
+    });
+    throw new Error(error.message || payload.message || `Не удалось загрузить фотографию в Polza (${response.status}).`);
+  }
+
+  console.info('[polza] Studio reference image uploaded', { mimeType: mime, sizeBytes: bytes.length, filename });
+  return payload.url;
+}
+
 async function runPolzaGeneration(record, { template, templateId, imageDataUrl, imageDataUrl2, aspectRatio, language, isCouple, model }) {
   try {
-    let referenceImages = [{ type: 'url', data: imageDataUrl }];
-    if (isCouple) referenceImages.push({ type: 'url', data: imageDataUrl2 });
+    const referenceImages = [];
+    const identity = parsePolzaImageDataUrl(imageDataUrl);
+    const identityExtension = identity.mime === 'image/png' ? 'png' : identity.mime === 'image/webp' ? 'webp' : 'jpg';
+    const identityUrl = await uploadPolzaReferenceImage(identity.bytes, identity.mime, `vibephoto-identity.${identityExtension}`, record.clientId);
+    referenceImages.push({ type: 'url', data: identityUrl });
+
+    if (isCouple) {
+      const secondIdentity = parsePolzaImageDataUrl(imageDataUrl2);
+      const secondExtension = secondIdentity.mime === 'image/png' ? 'png' : secondIdentity.mime === 'image/webp' ? 'webp' : 'jpg';
+      const secondIdentityUrl = await uploadPolzaReferenceImage(secondIdentity.bytes, secondIdentity.mime, `vibephoto-identity-2.${secondExtension}`, record.clientId);
+      referenceImages.push({ type: 'url', data: secondIdentityUrl });
+    }
 
     let previewBytes = null;
     try {
       previewBytes = await loadTemplatePreview(template.preview);
       if (previewBytes) {
         const previewMime = path.extname(String(template.preview || '')).toLowerCase() === '.png' ? 'image/png' : 'image/jpeg';
-        referenceImages.push({ type: 'url', data: `data:${previewMime};base64,${previewBytes.toString('base64')}` });
+        const previewExtension = previewMime === 'image/png' ? 'png' : 'jpg';
+        const previewUrl = await uploadPolzaReferenceImage(previewBytes, previewMime, `vibephoto-template-${templateId}.${previewExtension}`, record.clientId);
+        referenceImages.push({ type: 'url', data: previewUrl });
       } else {
         console.warn('[catalog] template preview unavailable; continuing with uploaded identity photo only', { templateId });
       }
     } catch (error) {
-      console.warn('[catalog] template preview could not be loaded', { templateId, message: error.message });
+      console.warn('[catalog] template preview could not be loaded or uploaded; continuing with identity photo only', { templateId, message: error.message });
     }
 
-    const identityData = String(imageDataUrl || '').match(/^data:(image\/[^;]+);base64,(.+)$/i);
-    const identityBytes = identityData ? Buffer.from(identityData[2], 'base64').length : 0;
+    const identityBytes = identity.bytes.length;
     console.info('[generation] reference images prepared', {
       jobId: record.id,
       templateId,
@@ -739,7 +799,18 @@ async function runPolzaGeneration(record, { template, templateId, imageDataUrl, 
 
     const createData = await createResponse.json().catch(() => ({}));
     if (!createResponse.ok) {
-      const message = createData.error?.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
+      const details = createData?.error && typeof createData.error === 'object' ? createData.error : {};
+      console.error('[polza] Studio generation request rejected', {
+        jobId: record.id,
+        model,
+        httpStatus: createResponse.status,
+        code: details.code || createData.code || null,
+        message: details.message || createData.message || null,
+        traceId: details.trace_id || details.traceId || createData.trace_id || null,
+        reason: details.metadata?.reason || createData.metadata?.reason || null,
+        raw: details.metadata?.raw || createData.metadata?.raw || null
+      });
+      const message = details.message || createData.message || `Polza AI вернула ошибку (${createResponse.status}).`;
       throw new Error(message);
     }
 
