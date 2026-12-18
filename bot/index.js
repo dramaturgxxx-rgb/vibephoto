@@ -19,6 +19,8 @@ function loadEnv() {
 loadEnv();
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TELEGRAM_BOT_API_BASE = String(process.env.TELEGRAM_BOT_API_BASE || `https://api.telegram.org/bot${TOKEN}`).replace(/\/+$/, '');
+const TELEGRAM_FILE_API_BASE = String(process.env.TELEGRAM_FILE_API_BASE || TELEGRAM_BOT_API_BASE.replace('api.telegram.org/bot', 'api.telegram.org/file/bot')).replace(/\/+$/, '');
 const OWNER_TELEGRAM_ID = String(process.env.VIBEPHOTO_OWNER_TELEGRAM_ID || '').trim();
 const POLZA_KEY = process.env.POLZA_API_KEY;
 const MODEL = process.env.TELEGRAM_IMAGE_MODEL || 'google/gemini-2.5-flash-image';
@@ -32,7 +34,7 @@ const BOT_ACTIONS_KEYBOARD = {
     [{ text: '🧹 Reset photo', callback_data: 'reset_current' }]
   ]
 };
-const TG = `https://api.telegram.org/bot${TOKEN}`;
+const TG = TELEGRAM_BOT_API_BASE;
 const VIBEPHOTO_API_URL = String(process.env.VIBEPHOTO_API_URL || 'https://bot-1796579512-8839-premiumsait-bk-ru.bothost.tech').replace(/\/+$/, '');
 const POLZA = 'https://polza.ai/api/v1';
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
