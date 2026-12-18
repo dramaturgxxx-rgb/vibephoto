@@ -54,6 +54,7 @@ const CREDIT_PACKAGES = [
 ];
 const BILLING_ORDER_TTL_MS = 60 * 60 * 1000;
 const BILLING_TERMS_VERSION = '2026-12-18';
+const BILLING_PAYMENTS_ENABLED = String(process.env.VIBEPHOTO_PAYMENTS_ENABLED || '').toLowerCase() === 'true';
 
 let jobsWriteQueue = Promise.resolve();
 
@@ -127,6 +128,9 @@ async function telegramBotApi(method, payload) {
 }
 
 async function createCreditInvoice(telegramUserId, packageId) {
+  if (!BILLING_PAYMENTS_ENABLED) {
+    throw Object.assign(new Error('Покупка кредитов пока не включена. Сначала завершим проверку оплаты.'), { status: 503 });
+  }
   const product = CREDIT_PACKAGES.find((item) => item.id === packageId);
   if (!product) throw Object.assign(new Error('Неизвестный пакет кредитов.'), { status: 400 });
   if (isBillingOwner(telegramUserId)) {
@@ -272,6 +276,7 @@ async function checkPreCheckout(payload, telegramUserId, currency, totalAmount, 
   return updateBilling((data) => {
     const order = data.orders[String(payload || '')];
     const valid = Boolean(
+      BILLING_PAYMENTS_ENABLED &&
       order &&
       order.status === 'pending' &&
       order.telegramUserId === String(telegramUserId || '') &&
@@ -1181,7 +1186,8 @@ const server = http.createServer(async (req, res) => {
       ...snapshot,
       packages: CREDIT_PACKAGES,
       termsAccepted: account.termsAcceptedVersion === BILLING_TERMS_VERSION,
-      termsVersion: BILLING_TERMS_VERSION
+      termsVersion: BILLING_TERMS_VERSION,
+      paymentsEnabled: BILLING_PAYMENTS_ENABLED
     });
   }
 
